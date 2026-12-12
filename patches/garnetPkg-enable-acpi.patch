@@ -1,0 +1,27 @@
+diff --git a/Platforms/Xiaomi/garnetPkg/garnet.dsc b/Platforms/Xiaomi/garnetPkg/garnet.dsc
+index 50defe9..442bdb4 100644
+--- a/Platforms/Xiaomi/garnetPkg/garnet.dsc
++++ b/Platforms/Xiaomi/garnetPkg/garnet.dsc
+@@ -81,4 +81,4 @@
+   #
+   # ACPI Tables
+   #
+-  #garnet/AcpiTables.inf
++  garnet/AcpiTables.inf
+diff --git a/Platforms/Xiaomi/garnetPkg/garnet.fdf b/Platforms/Xiaomi/garnetPkg/garnet.fdf
+index f16b6d7..d4201fe 100644
+--- a/Platforms/Xiaomi/garnetPkg/garnet.fdf
++++ b/Platforms/Xiaomi/garnetPkg/garnet.fdf
+@@ -91,9 +91,9 @@ READ_LOCK_STATUS   = TRUE
+   INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
+ 
+   # ACPI
+-  #INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+-  #INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+-  #INF RuleOverride = ACPITABLE garnet/AcpiTables.inf
++  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
++  INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
++  INF RuleOverride = ACPITABLE garnet/AcpiTables.inf
+ 
+   # IORT DT
+   INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf

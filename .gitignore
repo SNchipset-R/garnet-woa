@@ -1,0 +1,7 @@
+*.img
+*.wim
+*.iso
+*.log
+*.tmp
+out/
+build/
