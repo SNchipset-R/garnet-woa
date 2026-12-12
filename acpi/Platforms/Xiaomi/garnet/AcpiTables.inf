@@ -8,6 +8,8 @@
 [Binaries]
   ASL|Common/SSDT.aml
   ASL|Netrani/APIC.aml
+  ASL|Netrani/DBG2.aml
   ASL|DSDT.aml
   ASL|Netrani/FACP.aml
   ASL|Netrani/GTDT.aml
+  ASL|Netrani/PPTT.aml

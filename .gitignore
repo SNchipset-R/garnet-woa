@@ -1,7 +1,11 @@
 *.img
 *.wim
 *.iso
+*.cab
+*.zip
 *.log
 *.tmp
 out/
 build/
+drivers/extracted/
+drivers/cabs/
