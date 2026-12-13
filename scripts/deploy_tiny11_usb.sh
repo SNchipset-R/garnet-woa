@@ -61,6 +61,7 @@ TMP_ISO="$(mktemp -d)"
 cleanup() {
   umount "$MNT_ESP" 2>/dev/null || true
   umount "$MNT_WIN" 2>/dev/null || true
+  umount "$TMP_ISO" 2>/dev/null || true
   rm -rf "$MNT_ESP" "$MNT_WIN" "$TMP_ISO"
 }
 trap cleanup EXIT
@@ -68,8 +69,8 @@ trap cleanup EXIT
 mount "$P1" "$MNT_ESP"
 mount -t ntfs-3g "$P2" "$MNT_WIN"
 
-echo "[2/6] Extracting install.esd and EFI files from ISO..."
-7z x "$ISO_PATH" -o"$TMP_ISO" efi boot/boot.sdi sources/boot.wim sources/install.esd -y
+echo "[2/6] Loop-mounting Tiny11 ISO directly (instant, zero /tmp copy)..."
+mount -o loop,ro "$ISO_PATH" "$TMP_ISO"
 
 echo "[3/6] Applying Tiny11 ARM64 OS image (install.esd) to NTFS partition..."
 wimlib-imagex apply "$TMP_ISO/sources/install.esd" 1 "$MNT_WIN"
