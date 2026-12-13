@@ -1,0 +1,12 @@
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+@@ -273,7 +273,7 @@
+ STATIC UINT32 mKepBtLdo = 0, mKepBtTx = 99, mKepBtG61 = 0, mKepBtMs = 0;
+ STATIC UINT32 mKepAvddSt = 99;
+ STATIC UINT32 mKepSpmiSt = 99;
+-STATIC VOID  *mKepSpmi = NULL;
++STATIC VOID  *mKepSpmi __attribute__((unused)) = NULL;
+ 
+ STATIC
+ VOID

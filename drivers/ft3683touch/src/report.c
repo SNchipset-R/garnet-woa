@@ -1,0 +1,477 @@
+/*++
+	Copyright (c) Microsoft Corporation. All Rights Reserved.
+	Copyright (c) Bingxing Wang. All Rights Reserved.
+	Copyright (c) LumiaWoA authors. All Rights Reserved.
+
+	Module Name:
+
+		report.c
+
+	Abstract:
+
+		HID contact reporting for the FT3683G
+
+	Environment:
+
+		Kernel mode
+
+	Revision History:
+
+--*/
+
+#include <internal.h>
+#include <resolutions.h>
+#include <hid.h>
+#include <HidCommon.h>
+#include <_spb.h>
+#include <report.h>
+
+VOID
+ReportUpdateLocalObjectCache(
+	IN DETECTED_OBJECTS* Data,
+	IN OBJECT_CACHE* Cache
+)
+/*++
+
+Routine Description:
+
+	This routine takes raw data reported by the FocalTech hardware and
+	parses it to update a local cache of finger states. This routine manages
+	removing lifted touches from the cache, and manages a map between the
+	order of reported touches in hardware, and the order the driver should
+	use in reporting.
+
+Arguments:
+
+	Data - A pointer to the new data returned from hardware
+	Cache - A data structure holding various current finger state info
+
+Return Value:
+
+	None.
+
+--*/
+{
+	int i, j;
+
+	//
+	// When hardware was last read, if any slots reported as lifted, we
+	// must clean out the slot and old touch info. There may be new
+	// finger data using the slot.
+	//
+	for (i = 0; i < MAX_TOUCHES; i++)
+	{
+		//
+		// Sweep for a slot that needs to be cleaned
+		//
+		if (!(Cache->SlotDirty & (1 << i)))
+		{
+			continue;
+		}
+
+		NT_ASSERT(Cache->DownCount > 0);
+
+		//
+		// Find the slot in the reporting list 
+		//
+		for (j = 0; j < MAX_TOUCHES; j++)
+		{
+			if (Cache->DownOrder[j] == i)
+			{
+				break;
+			}
+		}
+
+		NT_ASSERT(j != MAX_TOUCHES);
+
+		//
+		// Remove the slot. If the finger lifted was the last in the list,
+		// we just decrement the list total by one. If it was not last, we
+		// shift the trailing list items up by one.
+		//
+		for (; (j < Cache->DownCount - 1) && (j < MAX_TOUCHES - 1); j++)
+		{
+			Cache->DownOrder[j] = Cache->DownOrder[j + 1];
+		}
+		Cache->DownCount--;
+
+		//
+		// Finished, clobber the dirty bit
+		//
+		Cache->SlotDirty &= ~(1 << i);
+	}
+
+	//
+	// Cache the new set of finger data reported by hardware
+	//
+	for (i = 0; i < MAX_TOUCHES; i++)
+	{
+		//
+		// Take actions when a new contact is first reported as down
+		//
+		if ((Data->States[i] != OBJECT_STATE_NOT_PRESENT) &&
+			((Cache->SlotValid & (1 << i)) == 0) &&
+			(Cache->DownCount < MAX_TOUCHES))
+		{
+			Cache->SlotValid |= (1 << i);
+			Cache->DownOrder[Cache->DownCount++] = i;
+		}
+
+		//
+		// Ignore slots with no new information
+		//
+		if (!(Cache->SlotValid & (1 << i)))
+		{
+			continue;
+		}
+
+		//
+		// When finger is down, update local cache with new information from
+		// the controller. When finger is up, we'll use last cached value
+		//
+		Cache->Slot[i].status = (UCHAR)Data->States[i];
+		if (Cache->Slot[i].status)
+		{
+			Cache->Slot[i].x = Data->Positions[i].X;
+			Cache->Slot[i].y = Data->Positions[i].Y;
+		}
+
+		//
+		// If a finger lifted, note the slot is now inactive so that any
+		// cached data is cleaned out before we read hardware again.
+		//
+		if (Cache->Slot[i].status == OBJECT_STATE_NOT_PRESENT)
+		{
+			Cache->SlotDirty |= (1 << i);
+			Cache->SlotValid &= ~(1 << i);
+		}
+	}
+
+	//
+	// Get current scan time (in 100us units)
+	//
+	ULONG64 QpcTimeStamp;
+	Cache->ScanTime = KeQueryInterruptTimePrecise(&QpcTimeStamp) / 1000;
+}
+
+NTSTATUS
+ReportObjectsInternal(
+	IN PREPORT_CONTEXT ReportContext,
+	IN DETECTED_OBJECTS data
+)
+/*++
+
+Routine Description:
+
+	Called when a touch interrupt needs service.
+
+Arguments:
+
+	ControllerContext - Touch controller context
+	SpbContext - SPI (SPB) target context
+	HidReport- Buffer to fill with a hid report if touch data is available
+	InputMode - Specifies mouse, single-touch, or multi-touch reporting modes
+	PendingTouches - Notifies caller if there are more touches to report, to
+		complete reporting the full state of fingers on the screen
+
+Return Value:
+
+	NTSTATUS indicating whether or not the current hid report buffer was filled
+
+	PendingTouches also indicates whether the caller should expect more than
+		one request to be completed to indicate the full state of fingers on
+		the screen
+--*/
+{
+	NTSTATUS status = STATUS_SUCCESS;
+	HID_INPUT_REPORT HidReport;
+	int TouchesReported = 0;
+	int currentFingerIndex;
+	int fingersToReport = 0;
+	USHORT SctatchX = 0, ScratchY = 0;
+
+	//
+	// Process the new touch data by updating our cached state
+	//
+	ReportUpdateLocalObjectCache(
+		&data,
+		&ReportContext->Cache);
+
+	//
+	// If no touches are present return that no data needed to be reported
+	//
+	if (ReportContext->Cache.DownCount == 0)
+	{
+		status = STATUS_NO_DATA_DETECTED;
+		goto exit;
+	}
+
+	while (TouchesReported != ReportContext->Cache.DownCount)
+	{
+		//
+		// Fill report with the next cached touches
+		//
+		RtlZeroMemory(&HidReport, sizeof(HID_INPUT_REPORT));
+
+		currentFingerIndex = 0;
+
+		fingersToReport = min(ReportContext->Cache.DownCount - TouchesReported, 10);
+
+		HidReport.ReportID = REPORTID_FINGER;
+
+		//
+		// There are only 16-bits for ScanTime, truncate it
+		//
+		//HidReport->ScanTime = Cache->ScanTime & 0xFFFF;
+
+		//
+		// Report the count
+		// We're sending touches using hybrid mode with 5 fingers in our
+		// report descriptor. The first report must indicate the
+		// total count of touch fingers detected by the digitizer.
+		// The remaining reports must indicate 0 for the count.
+		// The first report will have the TouchesReported integer set to 0
+		// The others will have it set to something else.
+		//
+		if (TouchesReported == 0)
+		{
+			HidReport.TouchReport.ContactCount = (UCHAR)ReportContext->Cache.DownCount;
+		}
+		else
+		{
+			HidReport.TouchReport.ContactCount = 0;
+		}
+
+		// P3 review fix: finger fill restored (P3 dropped it with the pen
+		// code -> empty contacts and TouchesReported never advanced).
+		for (currentFingerIndex = 0; currentFingerIndex < fingersToReport; currentFingerIndex++)
+		{
+			int currentlyReporting = ReportContext->Cache.DownOrder[TouchesReported];
+
+			OBJECT_INFO info = ReportContext->Cache.Slot[currentlyReporting];
+
+			HidReport.TouchReport.Contacts[currentFingerIndex].ContactID = (UCHAR)currentlyReporting;
+			SctatchX = (USHORT)info.x;
+			ScratchY = (USHORT)info.y;
+			HidReport.TouchReport.Contacts[currentFingerIndex].Confidence = 1;
+
+			// 1.0.10.0: lifted contacts keep last cached X/Y (tip=0) instead
+			// of jumping to 0,0.
+			HidReport.TouchReport.Contacts[currentFingerIndex].X = SctatchX;
+			HidReport.TouchReport.Contacts[currentFingerIndex].Y = ScratchY;
+
+			if (info.status == OBJECT_STATE_FINGER_PRESENT_WITH_ACCURATE_POS)
+			{
+				HidReport.TouchReport.Contacts[currentFingerIndex].TipSwitch = FINGER_STATUS;
+				HidReport.TouchReport.Contacts[currentFingerIndex].InRange = 1;
+			}
+
+			TouchesReported++;
+		}
+
+		status = TchSendReport(ReportContext->PingPongQueue, &HidReport);
+
+		if (!NT_SUCCESS(status))
+		{
+			Trace(
+				TRACE_LEVEL_ERROR,
+				TRACE_REPORTING,
+				"Error sending hid report for fingers - 0x%08lX",
+				status);
+
+			goto exit;
+		}
+	}
+
+exit:
+	return status;
+}
+
+// garnet fix: EVT_WDF_TIMER must return VOID (WDF_TIMER_CONFIG_INIT takes a
+// PFN_WDF_TIMER); upstream declared this NTSTATUS, which MSVC only warns on
+// but clang-cl rejects as an incompatible function pointer type.
+VOID
+TchContinuousObjectInterruptServicingEvtTimerFunc(
+	IN WDFTIMER Timer
+)
+{
+	NTSTATUS status = STATUS_SUCCESS;
+	PDEVICE_EXTENSION devContext = GetDeviceContext(WdfTimerGetParentObject(Timer));
+	PREPORT_CONTEXT reportContext = &devContext->ReportContext;
+
+	Trace(
+            TRACE_LEVEL_ERROR,
+		TRACE_REPORTING,
+		"TchContinuousObjectInterruptServicingEvtTimerFunc ENTRY");
+
+      if (reportContext == NULL)
+      {
+		Trace(
+			TRACE_LEVEL_ERROR,
+			TRACE_REPORTING,
+			"Error while reporting objects - reportContext is NULL");
+
+            WdfTimerStop(Timer, FALSE);
+		goto exit;
+      }
+
+	status = ReportObjectsInternal(
+		reportContext,
+		reportContext->ContinuousData);
+
+	if (!NT_SUCCESS(status))
+	{
+		Trace(
+			TRACE_LEVEL_ERROR,
+			TRACE_REPORTING,
+			"Error while reporting objects - 0x%08lX",
+			status);
+
+            WdfTimerStop(Timer, FALSE);
+            status = STATUS_SUCCESS;
+		goto exit;
+	}
+
+exit:
+	Trace(
+            TRACE_LEVEL_ERROR,
+		TRACE_REPORTING,
+		"TchContinuousObjectInterruptServicingEvtTimerFunc EXIT - 0x%08lX",
+		status);
+
+	return;
+}
+
+NTSTATUS
+ReportConfigureContinuousSimulationTimer(
+	IN WDFDEVICE DeviceHandle
+)
+{
+	NTSTATUS status = STATUS_SUCCESS;
+	PDEVICE_EXTENSION devContext = GetDeviceContext(DeviceHandle);
+	PREPORT_CONTEXT reportContext = &devContext->ReportContext;
+
+	WDF_TIMER_CONFIG  timerConfig;
+	WDF_OBJECT_ATTRIBUTES  timerAttributes;
+
+	WDF_TIMER_CONFIG_INIT(
+      	&timerConfig,
+      	TchContinuousObjectInterruptServicingEvtTimerFunc);
+
+      timerConfig.Period = 50;
+
+       WDF_OBJECT_ATTRIBUTES_INIT(&timerAttributes);
+       timerAttributes.ParentObject = DeviceHandle;
+
+	// 1.0.10.1: prepare/release can repeat; retire the previous
+	// device-parented timer before replacing the global handle.
+	ReportStopContinuousSimulationTimer(DeviceHandle, TRUE);
+	status = WdfTimerCreate(
+       	&timerConfig,
+       	&timerAttributes,
+      	&reportContext->ContinuousTimer);
+
+	if (!NT_SUCCESS(status))
+	{
+		Trace(
+			TRACE_LEVEL_ERROR,
+			TRACE_INIT,
+			"Error while creating the WDF timer - 0x%08lX",
+			status);
+
+		goto exit;
+	}
+
+exit:
+	return status;
+}
+
+// 1.0.10.0: teardown helper (PASSIVE). Waits for a running callback, then
+// deletes the timer so a stop/start cycle does not leak a second timer.
+VOID
+ReportStopContinuousSimulationTimer(
+	IN WDFDEVICE DeviceHandle,
+	IN BOOLEAN Delete
+)
+{
+	PREPORT_CONTEXT reportContext = &GetDeviceContext(DeviceHandle)->ReportContext;
+	if (reportContext->ContinuousTimer != NULL)
+	{
+		WdfTimerStop(reportContext->ContinuousTimer, TRUE);
+		if (Delete)
+		{
+			WdfObjectDelete(reportContext->ContinuousTimer);
+			reportContext->ContinuousTimer = NULL;
+		}
+	}
+}
+
+NTSTATUS
+ReportObjectsContinuous(
+	IN PREPORT_CONTEXT ReportContext,
+	IN DETECTED_OBJECTS data
+)
+{
+       NTSTATUS status = STATUS_SUCCESS;
+	WDFTIMER timer = ReportContext->ContinuousTimer;
+
+	Trace(
+            TRACE_LEVEL_ERROR,
+		TRACE_REPORTING,
+		"ReportObjectsContinuous ENTRY");
+
+	if (timer == NULL)
+	{
+		return STATUS_DEVICE_NOT_READY;
+	}
+
+       WdfTimerStop(timer, TRUE);
+
+       RtlCopyMemory(&ReportContext->ContinuousData, &data, sizeof(ReportContext->ContinuousData));
+
+	status = ReportObjectsInternal(
+		ReportContext,
+		ReportContext->ContinuousData);
+
+	if (!NT_SUCCESS(status))
+	{
+		Trace(
+			TRACE_LEVEL_VERBOSE,
+			TRACE_SAMPLES,
+			"Error while reporting objects - 0x%08lX",
+			status);
+
+		goto exit;
+	}
+
+	WdfTimerStart(timer, WDF_REL_TIMEOUT_IN_MS(50));
+
+exit:	
+      Trace(
+            TRACE_LEVEL_ERROR,
+		TRACE_REPORTING,
+		"ReportObjectsContinuous EXIT - 0x%08lX",
+		status);
+
+	return status;
+}
+
+NTSTATUS
+ReportObjects(
+	IN PREPORT_CONTEXT ReportContext,
+	IN DETECTED_OBJECTS data
+)
+{
+	if (ReportContext->Props.TouchHardwareLacksContinuousReporting)
+      {
+            return ReportObjectsContinuous(
+		      ReportContext,
+		      data);
+      }
+      else
+      {
+            return ReportObjectsInternal(
+		      ReportContext,
+		      data);
+      }
+}

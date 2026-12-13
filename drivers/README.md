@@ -1,32 +1,35 @@
-# garnet (SM7435 / Netrani) Windows 11 ARM64 Driver Matrix
+# Xiaomi `garnet` (SM7435 / Netrani) ARM64 Windows Driver Suite
 
-Every hardware address, IRQ, and GPIO in our ACPI tables is verified directly against `Resources/DTBs/garnet.dts` and paired with Microsoft inbox ARM64 drivers, official Microsoft WHQL-signed Qualcomm SC7280/SC8280 Reference Drivers, and the Goodix GT9916R SPI touchscreen driver.
+All open-source ARM64 kernel drivers in this directory cross-compile directly on Linux using `clang-cl` + `lld-link` + `llvm-rc` against the Microsoft WDK 10.0.26100.1 ARM64 + SDK CPP NuGet packages (no Windows VM required).
 
-Run `./scripts/fetch_drivers.sh` to download and extract all external CAB/ZIP drivers automatically.
+## Quick Build (All 8 Open-Source ARM64 `.sys` Drivers)
+```sh
+# 1. One-time WDK/SDK setup on Linux (~175 MB extracted)
+./tools/kmdf_toolchain/setup.sh
 
-## Driver Compatibility Matrix
+# 2. Build all 8 open-source ARM64 drivers
+./drivers/build_all.sh
+```
 
-| Hardware (`garnet.dts`) | Address / IRQ / Pins | ACPI Device & `_HID` | Driver Package | Signature | Profile |
-|---|---|---|---|---|---|
-| 8× Kryo CPUs (4× A55 + 4× A78) | MPIDR `0x000..0x700` | `CPU0..CPU7` (`ACPI0007`) + `APIC` + `PPTT` | Windows Inbox | Microsoft | Safe & Full |
-| ARMv8 Generic Timer + GT Block | `0x17420000`, IRQs `0x1B..0x1E`, `0x26`/`0x28` | `GTDT` | Windows Inbox | Microsoft | Safe & Full |
-| Display Framebuffer (1220×2712) | UEFI SimpleFB GOP `0xB8000000` | UEFI GOP | Microsoft Basic Display | Microsoft | Safe & Full |
-| **UFS Storage (`ufshc@1d84000`)** | `0x01D84000`, IRQ `0x129`, `_CCA=1` (`IortDtDxe`) | `UFS0` (`ACPI\QCOM24A5`) | `storufs.sys` (Inbox) | Microsoft | Safe & Full |
-| **USB 3.0 Dual-Role (`ssusb@a600000`)** | `0x0A600000`, IRQs `0xA5`,`0xA2`,`0x211`,`0x20F`,`0x20E` | `URS0` (`QCOM0A8B` / `PNP0CA1` / `QCOMFFE1`) | `urssynopsys.sys` + `usbxhci.sys` + `QcXhciFilter7280` + `QcUsbFnSsFilter7280` + `qcursext` | Microsoft WHQL | Safe & Full |
-| **TLMM GPIO (`pinctrl@f000000`)** | `0x0F100000`, IRQ `0xF0`, 142 pins (`0x8E`) | `GIO0` (`ACPI\QCOM0A0C`) | `qcgpio7280.cab` | Microsoft WHQL | Full |
-| **QUPv3 GPI DMA 0 & 1** | `0x00904000` (`0x114`/`0x115`), `0x00A04000` (`0x137`/`0x138`) | `QGP0`, `QGP1` (`ACPI\QCOM0A88`) | `qcgpi7280.cab` | Microsoft WHQL | Full |
-| **QUPv3 SPI3 (`spi@a8c000`)** | `0x00A8C000`, IRQ `0x184` | `SPI3` (`ACPI\QCOM060E`) | `qcspi8280.cab` | Microsoft WHQL | Full |
-| **Touchscreen (`goodix,n16-9916r-spi`)** | SPI3 @ 12 MHz, IRQ GPIO 98 (`0x62`), 1220×2712 | `TSC0` (`ACPI\GTX09916`) | `NikkaGames/GT9916R-Windows-driver` + 1220×2712 reg | Test-Signed | Full |
-| **QUPv3 I2C Buses (5 active)** | `0x988000`, `0x990000`, `0x994000`, `0xA80000`, `0xA84000` | `I2C2/4/5`, `IC08/09` (`ACPI\QCOM0A10`) | `qci2c7280.cab` | Microsoft WHQL | Full |
-| **QUPv3 UARTs (Debug + BT)** | `0x0098C000` (`0x27C`), `0x00A94000` (`0x186`) | `UARD`, `UAR5` (`ACPI\QCOM0A16`) | `qcuart7280.cab` | Microsoft WHQL | Full |
-| **SPMI + PMIC + RTC + Buttons** | `0x0C400000` (PMK8350 / PM6450 / PM8350B) | `SPMI`, `PMIC`, `PM01`, `PMAP`, `PRTC` (`ACPI000E`), `BTNS` (`ACPI0011`) | `qcspmi7280`, `qcpmic7280`, `QcPmicApps7280`, `qcpmicgpio7280`, `QcPmicGlink8280`, `hidinterrupt.sys` | Microsoft WHQL | Full |
-| **Core IPC / SCM / ABD / BAM** | `0x01DC4000`, `0x03304000`, IPCC `0x105` | `ABD`, `SCM0`, `SOCP`, `IPCC`, `RPEN`, `GLNK`, `IPC0`, `TFTP`, `BAM1`, `BAM5` | `qcabd`, `qcscm`, `QcSOCPartition`, `qcipcc7280`, `qcrpen`, `qcglink7280`, `qcipcrouter7280`, `QcTftpKmdf`, `qckmbam7280` | Microsoft WHQL | Full |
-| **Bluetooth HS-UART (Experimental)** | `UAR5` (`0x00A94000`) | `BTH0` (`ACPI\QCOM0A6B`) | `qcbtfmuart_hsp7280.cab` + `qcbtaddvscregistry7280.cab` | Microsoft WHQL | Connectivity (Opt-in) |
-| **WPSS Wi-Fi (Experimental)** | `qcom,icnss@22800000` | Requires SM7435 PIL/WPSS firmware | `qcpil`, `qcpdsr`, `qcsubsys7280`, `qcwlan7280` | Microsoft WHQL | Connectivity (Opt-in) |
-| **Adreno 710 GPU (3D Accel)** | `0x03D00000` (Gen 7.3.0) | Not enabled (uses SimpleFB GOP) | No public Adreno 710 WDDM driver yet | N/A | Uses Basic Display |
-| **Qualcomm PEP (`qcpep.wd7280`)** | SoC clock/power rails | Intentionally excluded from default DSDT | `qcpep.wd7280.cab` (Experimental only) | Microsoft WHQL | Experimental (Opt-in) |
+## Included Open-Source ARM64 Drivers
 
-## Notes on Boot Safety
-* **Start with `Mu-garnet-safe.img`** first: uses only inbox Windows drivers (`storufs`, `urssynopsys`, `usbxhci`, `BasicDisplay`).
-* **Then test `Mu-garnet-full.img`**: adds GPIO, QUPv3 SPI/I2C/UART, Goodix GT9916R touchscreen, SPMI/PMIC/RTC, Side Buttons, and Qualcomm IPC stack.
-* **Drivers in WinPE are loaded via `X:\garnet\garnet_init.cmd` (`drvload`)** rather than forced at early kernel boot, so you always reach the screen and see live per-driver load status in `X:\garnet\boot.log`.
+| Driver | Directory | ACPI HWID | Framework / Entry | Status & Notes |
+|---|---|---|---|---|
+| **MiniPEP** | [`minipep/`](minipep/) | `ACPI\GRNT0001` | KMDF 1.15 (`FxDriverEntry`) | Hardware-proven on `garnet` (enables SPI12, BT 3 Mbaud, Wi-Fi, Battery, S0) |
+| **FocalTech FT3683G Touch** | [`ft3683touch/`](ft3683touch/) | `ACPI\FTTS3683` | KMDF 1.15 HID (`FxDriverEntry`) | Hardware-proven 10-point SPI touch (`1220x2712`, `SpiSerialBus` V1, IRQ storm guard) |
+| **Goodix GT9916R Touch** | [`gt9916rtouch/`](gt9916rtouch/) | `ACPI\GTX09916`, `ACPI\GDIX9916` | KMDF 1.15 HID (`FxDriverEntry`) | Clean-room MIT Berlin-D SPI touch for CSOT-panel `garnet` (`1220x2712`, `SpiSerialBus` V1, safe inert fallback; needs on-device test) |
+| **GarnetDisp (GPU Route R2)** | [`garnet-disp/`](garnet-disp/) | `ACPI\QCOM0710`, `ACPI\GRNT0710` | WDDM KMDOD (`DxgkInitializeDisplayOnlyDriver`) | Safe native WDDM display-only driver preserving UEFI GOP `0xB8000000` (`1220x2712`), rotation, dirty-rect blitting, BSOD `SystemDisplayWrite`, read-only GPUCC/cmd-db Escape (compiled & verified; needs on-device test) |
+| **Adreno710 (GPU Route R4)** | [`adreno710-kmd/`](adreno710-kmd/) | `ACPI\QCOM0710`, `ACPI\GRNT0710` | Full WDDM KMD (`DxgkInitialize`) | Clean-room MIT SM7435 Adreno 710 (`0x07010000`, `GEN7_3_0`) KMD with SMEM `cmd-db` ARC/BCM decoder, `gmu_gen70000.bin` 4-block loader, GPU-local RSCC/PDC, 3-queue HFI v2.1.0, `a710_sqe.fw` CP ringbuffer. **Defaults to `EnableGmu3DBringup=0` (safe GOP mode)**; strictly zero APPS RPMh TCS access (experimental; needs on-device test) |
+| **GPUCC Probe** | [`garnet-gpuccprobe/`](garnet-gpuccprobe/) | Service (`\Device\GarnetGpucc`) | WDM (`DriverEntry`) | Read-only GPUCC `0x03D90000` CX GDSCR / HW_STATUS probe |
+| **CMD-DB Probe** | [`garnet-cmddbprobe/`](garnet-cmddbprobe/) | Service (`\Device\GarnetCmddb`) | WDM (`DriverEntry`) | Read-only SMEM `cmd-db` `0x80860000` dump probe |
+| **AMSS Stats** | [`garnet-amssstats/`](garnet-amssstats/) | Service (`\Device\AMSSStats`) | WDM (`DriverEntry`) | Read-only SMEM/AMSS diagnostic stats probe |
+
+## Patched Qualcomm Driver Kit (Wi-Fi, BT, Battery, PMIC, SPI, GPIO, UART)
+Proprietary Qualcomm drivers are **not** stored in git. Build the complete SHA-256 verified kit locally using `Scarpy19`'s deterministic builder:
+```sh
+python3 tools/qc-drivers/build.py --out-dir ../garnet-drivers/scarpy-kit
+```
+To include Wi-Fi (`qcwlan7180`) and Bluetooth (`qcbt7180`), supply `bd_n16g.bin`/`bdwlan.bin` and `crnv32.bin`/`crnv32u.bin` extracted from your own phone's `/vendor/firmware_mnt`:
+```sh
+python3 tools/qc-drivers/build.py --firmware-dir /path/to/garnet-vendor-fw --out-dir ../garnet-drivers/scarpy-kit
+```

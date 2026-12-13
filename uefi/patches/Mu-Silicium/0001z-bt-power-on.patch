@@ -1,0 +1,238 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] bt power on
+
+---
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+index 7051878eeeefdc43859a9814dd7de6f29fbc1464..252303ca70a839f9d4f897f28037cd9621d8c0c9 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+@@ -470,6 +470,220 @@ KepTouchAvddVote (
+   mKepAvddSt = 1;
+ }
+ 
++// G60d: clock, configure and send one WCN3990 power-on pulse.
++STATIC
++VOID
++KepBtPulse (
++  UINT32 RailMask
++  )
++{
++  STATIC CONST CHAR8 *Names[] = {
++    "gcc_qupv3_wrap_1_m_ahb_clk", "gcc_qupv3_wrap_1_s_ahb_clk",
++    "gcc_qupv3_wrap1_core_2x_clk", "gcc_qupv3_wrap1_core_clk",
++    "gcc_qupv3_wrap1_s5_clk"
++  };
++  STATIC CONST UINT32 PinCfg[] = { 4, 5, 7, 4 };
++  EFI_CLOCK_PROTOCOL *Clk;
++  UINTN Id, Index;
++  UINT32 Hz, Actual, Tx, Irq, Io, Ms;
++  BOOLEAN ClockOk;
++
++  Clk = NULL;
++  Hz = 0;
++  Irq = 0;
++  Tx = 1; // Rails or clocks unavailable.
++  ClockOk = (RailMask == 0xF);
++  if (!ClockOk || EFI_ERROR (gBS->LocateProtocol (&gEfiClockProtocolGuid, NULL, (VOID **)&Clk)) ||
++      Clk == NULL || Clk->Version != EFI_CLOCK_PROTOCOL_VERSION) {
++    goto report;
++  }
++  for (Index = 0; Index < ARRAY_SIZE (Names); Index++) {
++    if (EFI_ERROR (Clk->GetClockID (Clk, Names[Index], &Id))) {
++      ClockOk = FALSE;
++      continue;
++    }
++    if (Index == 4) {
++      Actual = 0;
++      if (EFI_ERROR (Clk->SetClockFreqHz (Clk, Id, 7372800, EFI_CLOCK_FREQUENCY_HZ_CLOSEST, &Actual))) {
++        ClockOk = FALSE;
++      }
++    }
++    if (EFI_ERROR (Clk->EnableClock (Clk, Id))) {
++      ClockOk = FALSE;
++    }
++    if (Index == 4 && EFI_ERROR (Clk->GetClockFreqHz (Clk, Id, &Hz))) {
++      ClockOk = FALSE;
++    }
++  }
++  if (!ClockOk || Hz != 7372800) {
++    goto report;
++  }
++  ArmDataSynchronizationBarrier ();
++
++  // Refuse to touch an unexpected or active serial engine.
++  Tx = 2;
++  if (((MmioRead32 (0xA94068) >> 8) & 0xFF) != 2 ||
++      (MmioRead32 (0xA94040) & (BIT0 | BIT12)) != 0 ||
++      (MmioRead32 (0xA94064) & BIT0) != 0) {
++    goto report;
++  }
++  for (Index = 0; Index < ARRAY_SIZE (PinCfg); Index++) {
++    MmioWrite32 (KEP_TLMM_CFG (14 + Index), PinCfg[Index]);
++  }
++  // msm-geni-se: IO init, FIFO mode and UART 8N1 with CTS masked.
++  MmioOr32 (0xA94028, 0x7F);
++  MmioOr32 (0xA94E30, 0x0F);
++  MmioWrite32 (0xA94024, 0x7F);
++  MmioWrite32 (0xA94020, 1);
++  MmioWrite32 (0xA94E18, 0);
++  MmioAnd32 (0xA94258, ~BIT0);
++  MmioWrite32 (0xA94048, 0x41); // 7.3728 MHz / 4 / 16 = 115200.
++  MmioWrite32 (0xA94240, 0x431C);
++  MmioWrite32 (0xA9422C, 0);
++  MmioWrite32 (0xA9425C, 2);
++  MmioWrite32 (0xA942A4, 0);
++  MmioWrite32 (0xA94268, 8);
++  MmioWrite32 (0xA9426C, 0);
++  MmioWrite32 (0xA94260, 0x0F); // One 8-bit word, LSB first.
++  MmioWrite32 (0xA94264, 0);
++  MmioWrite32 (0xA94254, 0);
++  MmioWrite32 (0xA94614, 0);
++  MmioWrite32 (0xA94618, 0xFFFFFFFF);
++  MmioWrite32 (0xA9480C, 2);
++  MmioWrite32 (0xA94270, 1);
++  MmioWrite32 (0xA94600, 1U << 27);
++  ArmDataSynchronizationBarrier ();
++  Tx = 3; // FIFO watermark timeout.
++  for (Index = 0; Index < 1000; Index++) {
++    Irq = MmioRead32 (0xA94610);
++    if ((Irq & BIT30) != 0) {
++      break;
++    }
++    MicroSecondDelay (10);
++  }
++  if (Index == 1000) {
++    goto cancel;
++  }
++  MmioWrite32 (0xA94700, 0xFC);
++  MmioWrite32 (0xA94618, BIT30);
++  ArmDataSynchronizationBarrier ();
++  Tx = 4; // Command completion timeout.
++  for (Index = 0; Index < 1000; Index++) {
++    Irq = MmioRead32 (0xA94610);
++    if ((Irq & BIT0) != 0) {
++      Tx = (Irq & (BIT1 | BIT2 | BIT3 | BIT28 | BIT29)) ? 5 : 0;
++      break;
++    }
++    MicroSecondDelay (10);
++  }
++  if (Tx == 4) {
++    goto cancel;
++  }
++  MmioWrite32 (0xA94618, Irq);
++  ArmDataSynchronizationBarrier ();
++  goto report;
++
++cancel:
++  MmioWrite32 (0xA94604, BIT2);
++  ArmDataSynchronizationBarrier ();
++  for (Index = 0; Index < 1000; Index++) {
++    if ((MmioRead32 (0xA94610) & BIT4) != 0) {
++      break;
++    }
++    MicroSecondDelay (10);
++  }
++  if (Index == 1000) {
++    MmioWrite32 (0xA94604, BIT1);
++    ArmDataSynchronizationBarrier ();
++    for (Index = 0; Index < 1000; Index++) {
++      if ((MmioRead32 (0xA94610) & BIT5) != 0) {
++        break;
++      }
++      MicroSecondDelay (10);
++    }
++  }
++  MmioWrite32 (0xA94618, 0xFFFFFFFF);
++  ArmDataSynchronizationBarrier ();
++report:
++  Io = MmioRead32 (KEP_TLMM_CFG (61) + 4);
++  ArmDataSynchronizationBarrier ();
++  for (Ms = 0; Ms < 500 && (Io & 1) == 0; Ms++) {
++    MicroSecondDelay (1000);
++    Io = MmioRead32 (KEP_TLMM_CFG (61) + 4);
++    ArmDataSynchronizationBarrier ();
++  }
++  // Recipe summary (ldo=F tx=0 g61=1 expected), printed by KepTouchClocks.
++  mKepBtLdo = RailMask;
++  mKepBtTx  = Tx;
++  mKepBtG61 = Io & 1;
++  mKepBtMs  = Ms;
++}
++
++// G60b: vote BT rails before EBS; Issue may allocate and invalidate MapKey.
++STATIC
++VOID
++KepBtRails (
++  VOID
++  )
++{
++  STATIC EFI_GUID CmdDbGuid = {
++    0x1C34F691, 0xD33D, 0x4E14, { 0xB8, 0xF8, 0x32, 0xC6, 0xC0, 0x29, 0xE9, 0x5B }
++  };
++  STATIC CONST CHAR8 *Names[] = { "ldob22", "ldob14", "ldoe10", "ldoe1" };
++  STATIC CONST UINT32 Mv[] = { 1800, 1304, 3000, 1800 };
++  typedef EFI_STATUS (EFIAPI *CMD_LOOKUP) (VOID *This, CONST CHAR8 *Name, UINT32 *Addr);
++  VOID *Db, *Rpmh, *Handle;
++  CMD_LOOKUP Lookup;
++  KEP_RPMH_CLIENT Client;
++  KEP_RPMH_ISSUE Issue;
++  KEP_RPMH_SET Set;
++  EFI_STATUS Status, LookupStatus;
++  UINT32 Addr[4], Mask, Completion;
++  UINTN Index, Cmd;
++
++  Db = NULL;
++  Rpmh = NULL;
++  Handle = NULL;
++  ZeroMem (Addr, sizeof (Addr));
++  Mask = 0;
++  Status = EFI_NOT_STARTED;
++  if (!EFI_ERROR (gBS->LocateProtocol (&CmdDbGuid, NULL, &Db)) && Db != NULL &&
++      *(UINT64 *)Db == 0x10000 &&
++      !EFI_ERROR (gBS->LocateProtocol (&gKepRpmhProtocolGuid, NULL, &Rpmh)) &&
++      Rpmh != NULL && *(UINT64 *)Rpmh == 0x10001) {
++    Lookup = *(CMD_LOOKUP *)((UINT8 *)Db + 0x10);
++    Client = *(KEP_RPMH_CLIENT *)((UINT8 *)Rpmh + 0x30);
++    Issue = *(KEP_RPMH_ISSUE *)((UINT8 *)Rpmh + 0x78);
++    if (Lookup != NULL && Client != NULL && Issue != NULL &&
++        !EFI_ERROR (Client (2, mKepRpmhName, &Handle)) && Handle != NULL) {
++      for (Index = 0; Index < ARRAY_SIZE (Names); Index++) {
++        LookupStatus = Lookup (Db, Names[Index], &Addr[Index]);
++        if (EFI_ERROR (LookupStatus) || Addr[Index] == 0 ||
++            ((Addr[Index] >> 16) & 7) != 4) {
++          continue;
++        }
++        ZeroMem (&Set, sizeof (Set));
++        Set.Count = 3;
++        Set.Cmd[0].Addr = Addr[Index];
++        Set.Cmd[0].Data = Mv[Index];
++        Set.Cmd[1].Addr = Addr[Index] + 8;
++        Set.Cmd[1].Data = 7;
++        Set.Cmd[2].Addr = Addr[Index] + 4;
++        Set.Cmd[2].Data = 1;
++        for (Cmd = 0; Cmd < 3; Cmd++) {
++          Set.Cmd[Cmd].Flags = 2;
++        }
++        Completion = ~0U;
++        Status = Issue (Handle, &Set, &Completion);
++        if (!EFI_ERROR (Status)) {
++          Mask |= (UINT32)(1U << Index);
++        }
++      }
++    }
++  }
++  KepBtPulse (Mask);
++}
++
+ STATIC
+ VOID
+ KepTouchClocks (
+@@ -809,6 +1023,7 @@ ReadyToBootHandler (
+ 
+   // G42: rpmh ACTIVE vote here, after hooks are installed but before EBS.
+   KepTouchAvddVote ();
++  KepBtRails ();
+ 
+   // Close Event
+   gBS->CloseEvent (Event);

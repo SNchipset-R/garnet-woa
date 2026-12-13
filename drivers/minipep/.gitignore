@@ -1,0 +1,6 @@
+# Private signing material never belongs in a publish path.
+cert/
+*.key
+*.pfx
+*.obj
+minipep-unsigned.sys

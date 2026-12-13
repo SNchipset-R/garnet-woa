@@ -1,0 +1,73 @@
+; Ft3683Touch.inf — FT3683 SPI HID minidriver for garnet.
+; Copyright (c) 2000,2015 Microsoft Corporation
+; Copyright (c) 2018,2019 Bingxing Wang
+; Copyright (c) 2018,2021 LumiaWoA authors
+; Copyright (c) 2026 qaz6750 (FT3658-Touch, MIT, base donor)
+;
+[Version]
+Signature      = "$WINDOWS NT$"
+Class          = HIDClass
+ClassGuid      = {745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider       = %Provider_Name%
+DriverVer      = 11/29/2026,1.0.16.2
+CatalogFile    = Ft3683Touch.cat
+PnpLockdown    = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %Installation_Disk%,,,""
+
+[SourceDisksFiles]
+Ft3683Touch.sys = 1,,
+
+[Manufacturer]
+%Manufacturer_Name% = Standard,NTARM64
+
+[Standard.NTARM64]
+%TchDriver_Device_Desc% = TchDriver_Device.NT, ACPI\FTTS3683
+
+[TchDriver_Device.NT]
+CopyFiles = TchDriver_Device.NT.CopyFiles
+
+[TchDriver_Device.NT.CopyFiles]
+Ft3683Touch.sys
+
+[TchDriver_Device.NT.HW]
+AddReg = FilterInst.NT.HW.AddReg
+
+[FilterInst.NT.HW.AddReg]
+HKR,, "UpperFilters",       %REG_MULTI_SZ%, mshidkmdf
+HKR,, "MultiportDevice",    %REG_DWORD%,    0
+
+[TchDriver_Device.NT.Wdf]
+KmdfService = Ft3683Touch, TchDriver_Wdf
+
+[TchDriver_Wdf]
+KmdfLibraryVersion = 1.15
+
+[TchDriver_Device.NT.Services]
+AddService = Ft3683Touch, %SPSVCINST_ASSOCSERVICE%, TchDriver_Service_Inst
+
+[TchDriver_Service_Inst]
+DisplayName    = %TchDriver_Service_Desc%
+ServiceType    = %SERVICE_KERNEL_DRIVER%
+StartType      = %SERVICE_DEMAND_START%
+ErrorControl   = %SERVICE_ERROR_NORMAL%
+ServiceBinary  = %13%\Ft3683Touch.sys
+LoadOrderGroup = Base
+
+[Strings]
+Provider_Name            = "garnet-woa"
+Manufacturer_Name        = "FocalTech"
+Installation_Disk        = "FocalTech FT3683 SPI Touch Installation Disk"
+TchDriver_Device_Desc    = "FocalTech FT3683 SPI touch (garnet)"
+TchDriver_Service_Desc   = "FocalTech FT3683 SPI touch (garnet)"
+
+SPSVCINST_ASSOCSERVICE     = 0x00000002
+SERVICE_KERNEL_DRIVER      = 1
+SERVICE_DEMAND_START       = 3
+SERVICE_ERROR_NORMAL       = 1
+REG_MULTI_SZ               = 0x00010000
+REG_DWORD                  = 0x00010001

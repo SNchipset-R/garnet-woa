@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] boot manager
+
+---
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+index fdf407b80dc769cff8b44e7fa1de01ac27ee74f2..b50e945d3e3abd8d7db372aeed1c07b92a8531f1 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManager.c
+@@ -17,6 +17,7 @@
+ #include <Library/MsBootOptionsLib.h>
+ #include <Library/BootGraphicsLib.h>
+ #include <Library/BootGraphics.h>
++#include <Library/KernelErrataPatcherLib.h>
+ #include <Library/PrintLib.h>
+ 
+ #include <Configuration/BootDevices.h>
+@@ -123,6 +124,9 @@ PlatformBootManagerAfterConsole ()
+     YPos = ScreenHeight * 48 / 50;
+   }
+ 
++  // G56: UFS/PIL is APRIORI-ready; one read-only load request, no USB wait.
++  KepAdspLoadFromUfs ();
++
+   // Execute Secondary After Console
+   DeviceBootManagerAfterConsole ();
+ }
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+index 2310dc6120e24327b39b71ab4d29a41dbef8ac5b..362e58e45d77ffc483f8b1989fb01659e6d4c63f 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
++++ b/Silicon/Silicium/SiliciumPkg/Library/BootManagerLib/BootManagerLib.inf
+@@ -37,6 +37,7 @@
+   BootGraphicsLib
+   DevicePathLib
+   PrintLib
++  KernelErrataPatcherLib
+ 
+ [Pcd]
+   gEfiMdePkgTokenSpaceGuid.PcdPlatformBootTimeOut
+diff --git a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc b/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc
+index d631806a921faad71f1296194b17e2675f57ad21..1455411fe95499eec05fcc3bd41bfc1b43b83ae9 100644
+--- a/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc
++++ b/Silicon/Silicium/SiliciumPkg/SiliciumPkg.dsc.inc
+@@ -469,7 +469,7 @@
+   #
+   MdeModulePkg/Universal/BdsDxe/BdsDxe.inf {
+     <LibraryClasses>
+-      NULL|SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
++      KernelErrataPatcherLib|SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
+   }
+   PcBdsPkg/MsBootPolicy/MsBootPolicy.inf
+   MdeModulePkg/Universal/PrintDxe/PrintDxe.inf

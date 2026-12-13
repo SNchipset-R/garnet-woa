@@ -1,0 +1,568 @@
+{
+  "qcpdsr": {
+    "driverver": "12/08/2026,1.0.4056.4401",
+    "catalogfile": "qcpdsr-garnet.cat",
+    "addreg": "PDSRACL,PDSRReg",
+    "registry": [
+      "HKR",
+      "json\\wpssr",
+      "\"path\"",
+      "%REG_SZ%",
+      "%13%\\wpssr.jsn"
+    ]
+  },
+  "qcbt7180": {
+    "version": "12/07/2026,1.0.1030.0001",
+    "baud_rate": 3000000,
+    "random_address_with_nvm": 0
+  },
+  "qcglink8280": {
+    "mode": "upstream-8280-package-plus-mutex-patched-g7-sys",
+    "note": "The original catalog authenticates the original G8 SYS, not the G7 replacement. Installation is not automated."
+  },
+  "qcglink7280": {
+    "sections": {
+      "glink_device.nt.hw": {
+        "remove": ["addreg=glinkacl"],
+        "add": ["AddReg = GLINKACL,Garnet_Device"]
+      },
+      "garnet_device": {
+        "new": true,
+        "add": [
+          "HKR,Device Parameters,FirmwareIdentified,%REG_DWORD%,1",
+          "HKR,Device Parameters\\WDF,IdleInWorkingState,%REG_DWORD%,1"
+        ]
+      },
+      "garnet_parameters": {
+        "new": true,
+        "add": [
+          "HKR,Parameters,Version,%REG_DWORD%,1",
+          "HKR,Parameters,HWMutexReg_PA,%REG_DWORD%,0x01F40000",
+          "HKR,Parameters,HWMutexReg_Size,%REG_DWORD%,0x20000",
+          "HKR,Parameters,TZ_WONCE_PA,%REG_DWORD%,0x01FD4000",
+          "HKR,Parameters,TZ_WONCE_Size,%REG_DWORD%,8",
+          "HKR,Parameters,IPC_REGISTER_PA,%REG_DWORD%,0x0ED1800C",
+          "HKR,Parameters,IPC_REGISTER_Size,%REG_DWORD%,4",
+          "HKR,Parameters\\SMP2P_interrupts,NumSmp2pInterrupts,%REG_DWORD%,2",
+          "HKR,Parameters\\SMP2P_interrupts\\0,Host,%REG_DWORD%,2",
+          "HKR,Parameters\\SMP2P_interrupts\\0,Processor,%REG_DWORD%,3",
+          "HKR,Parameters\\SMP2P_interrupts\\0,irq,%REG_DWORD%,2",
+          "HKR,Parameters\\SMP2P_interrupts\\0,Reserved,%REG_DWORD%,0",
+          "HKR,Parameters\\SMP2P_interrupts\\1,Host,%REG_DWORD%,13",
+          "HKR,Parameters\\SMP2P_interrupts\\1,Processor,%REG_DWORD%,24",
+          "HKR,Parameters\\SMP2P_interrupts\\1,irq,%REG_DWORD%,2",
+          "HKR,Parameters\\SMP2P_interrupts\\1,Reserved,%REG_DWORD%,0"
+        ]
+      },
+      "glink_reg": {
+        "delete": true
+      },
+      "glink_service_inst": {
+        "remove": [
+          "addreg=glink_reg"
+        ],
+        "add": [
+          "AddReg = Garnet_Parameters"
+        ]
+      },
+      "standard.ntarm64.10.0...16299": {
+        "remove": [
+          "%glink.devicedesc%=glink_device,acpi\\qcom0a84"
+        ],
+        "add": [
+          "%GLINK.DeviceDesc% = GLINK_Device, ACPI\\QCOM0684"
+        ]
+      },
+      "version": {
+        "remove": [
+          "driverver=06/12/2024,1.0.4056.4400"
+        ],
+        "add": [
+          "DriverVer = 12/07/2026,1.0.4195.6501"
+        ]
+      },
+      "wppreg": {
+        "remove": [
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpp,start,%reg_dword%,0x00000001",
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpp,minimumbuffers,%reg_dword%,0x4",
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpp,status,%reg_dword%,0x0",
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpperr,start,%reg_dword%,0x00000001",
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpperr,minimumbuffers,%reg_dword%,0x4",
+          "hklm,system\\currentcontrolset\\control\\wmi\\autologger\\glinkwpperr,status,%reg_dword%,0x0"
+        ],
+        "add": [
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPP,Start,%REG_DWORD%,1",
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPP,MinimumBuffers,%REG_DWORD%,4",
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPP,Status,%REG_DWORD%,0",
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPPERR,Start,%REG_DWORD%,1",
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPPERR,MinimumBuffers,%REG_DWORD%,4",
+          "HKLM,SYSTEM\\CurrentControlSet\\Control\\WMI\\Autologger\\GLINKWPPERR,Status,%REG_DWORD%,0"
+        ]
+      }
+    }
+  },
+  "qcsubsys7280": {
+    "sections": {
+      "controlflags": {
+        "delete": true
+      },
+      "default_pdinfo": {
+        "delete": true
+      },
+      "drivers_dir": {
+        "add": [
+          "RWPS.bin"
+        ]
+      },
+      "manufacturer": {
+        "remove": [
+          "%qualcomm%=standard,ntarm64.10.0...16299"
+        ],
+        "add": [
+          "%Provider%=Models,NTARM64.10.0...16299"
+        ]
+      },
+      "models.ntarm64.10.0...16299": {
+        "new": true,
+        "add": [
+          "%Device%=Parent,ACPI\\QCOM0AE2"
+        ]
+      },
+      "parent.nt": {
+        "new": true,
+        "add": [
+          "CopyFiles=Drivers_Dir",
+          "AddReg=ParentSoftware"
+        ]
+      },
+      "parent.nt.hw": {
+        "new": true,
+        "add": [
+          "AddReg=ParentHardware"
+        ]
+      },
+      "parent.nt.services": {
+        "new": true,
+        "add": [
+          "AddService=qcsubsys,2,ParentService"
+        ]
+      },
+      "parent.nt.wdf": {
+        "new": true,
+        "add": [
+          "KmdfService=qcsubsys,ParentWdf"
+        ]
+      },
+      "parenthardware": {
+        "new": true,
+        "add": [
+          "HKR,Mappings,\"PathMappingKeyName\",0x00000000,\"Default\"",
+          "HKR,Mappings\\TFTP\\Default,,0x00000010",
+          "HKR,WPSS,\"RPE_RestartingClientList\",0x00010000,\"{D76545C4-8B3B-42A0-ABD5-4384EEF95DF8}\"",
+          "HKR,WPSS,\"RPE_PreShutdownClientList\",0x00010000,\"{E5BDC46A-7C8C-441D-BDC7-0093BEC8DA70}\"",
+          "HKR,WPSS,\"Interfaces\",0x00010000,\"{F9D15453-8335-434C-AA72-FCD925F135F3}\"",
+          "HKR,WPSS,\"IgnoreWdogEnabled\",0x00010001,1",
+          "HKR,WPSS,\"UefiLoadedSubsysDetectionStatus\",0x00010001,1",
+          "HKR,,Security,,\"D:P(A;;GA;;;BA)(A;;GA;;;SY)(A;;GA;;;S-1-5-84-0-0-0-0-0)\"",
+          "HKR,PDInfo,\"NumPDs\",0x00010001,0",
+          "HKR,,\"WaitForVolStartupAppComplete\",0x00010001,1",
+          "HKR,,\"DynamicallyObtainedImageConfig\",0x00010001,1",
+          "HKR,Desktop\\0,\"FriendlyName\",,\"WLAN Device\"",
+          "HKR,Resources,\"BinaryPath\",,%13%\\RWPS.bin",
+          "HKR,Desktop\\0,\"DeviceObjectName\",,\"QWLN\"",
+          "HKR,Desktop\\0,\"_HID\",,\"QCOM0A28\"",
+          "HKR,Desktop\\0,\"_UID\",0x00010001,0",
+          "HKR,Desktop\\0,\"DeviceType\",0x00010001,0x12",
+          "HKR,Desktop\\0,\"SupriseRemoval\",0x00010001,1",
+          "HKR,Desktop\\0,\"ChildRemoval\",0x00010001,1",
+          "HKR,Desktop\\0,\"WaitForD0Entry\",0x00010001,1",
+          "HKR,Desktop\\0,\"SkipDeviceResetConfig\",0x00010001,1"
+        ]
+      },
+      "parentservice": {
+        "new": true,
+        "add": [
+          "DisplayName=%Device%",
+          "ServiceType=1",
+          "StartType=3",
+          "ErrorControl=1",
+          "ServiceBinary=%13%\\qcsubsys7280.sys",
+          "AddReg=ServiceParameters"
+        ]
+      },
+      "parentsoftware": {
+        "new": true,
+        "add": [
+          "HKR,WPSS,\"RPE_RestartingClientList\",0x00010000,\"{D76545C4-8B3B-42A0-ABD5-4384EEF95DF8}\"",
+          "HKR,WPSS,\"RPE_PreShutdownClientList\",0x00010000,\"{E5BDC46A-7C8C-441D-BDC7-0093BEC8DA70}\"",
+          "HKR,WPSS,\"Interfaces\",0x00010000,\"{F9D15453-8335-434C-AA72-FCD925F135F3}\"",
+          "HKR,WPSS,\"IgnoreWdogEnabled\",0x00010001,1",
+          "HKR,WPSS,\"UefiLoadedSubsysDetectionStatus\",0x00010001,1"
+        ]
+      },
+      "parentwdf": {
+        "new": true,
+        "add": [
+          "KmdfLibraryVersion=1.31"
+        ]
+      },
+      "qsmreg_nt": {
+        "delete": true
+      },
+      "serviceparameters": {
+        "new": true,
+        "add": [
+          "HKR,Parameters,\"WPSSRestartEnabled\",0x00010001,0",
+          "HKR,Parameters\\DHMSS,\"Disable\",0x00010001,1"
+        ]
+      },
+      "sourcedisksfiles": {
+        "add": [
+          "RWPS.bin=1"
+        ]
+      },
+      "sourcedisksnames": {
+        "remove": [
+          "1=%diskid1%"
+        ],
+        "add": [
+          "1=%Disk%"
+        ]
+      },
+      "standard.ntarm64.10.0...16299": {
+        "delete": true
+      },
+      "strings": {
+        "remove": [
+          "reg_sz=0x00000000",
+          "reg_dword=0x00010001",
+          "reg_binary=0x00000001",
+          "reg_multi_sz=0x00010000",
+          "spsvcinst_assocservice=0x00000002",
+          "reg_qword=0x000b0001",
+          "fastrpc=1",
+          "qualcomm=\"qualcomm technologies, incorporated\"",
+          "diskid1=\"qualcomm combined subsystem driver installation disk\"",
+          "adsp.devicedesc=\"qualcomm audio dsp subsystem device\"",
+          "test.devicedesc=\"qualcomm combined subsystem driver test device\"",
+          "servicemanager.devicedesc=\"qualcomm service manager device\"",
+          "ssdd.devicedesc=\"qualcomm subsystem dependency device\"",
+          "subsys.svcdesc=\"qualcomm combined subsystem driver\"",
+          "cdsp.devicedesc=\"qualcomm compute dsp subsystem device\"",
+          "amss.devicedesc=\"qualcomm advanced modem subsystem device\"",
+          "wpss.devicedesc=\"qualcomm wireless processor subsystem device\""
+        ],
+        "add": [
+          "Provider=\"Qualcomm Technologies, Incorporated\"",
+          "Disk=\"Garnet experimental WPSS parent\"",
+          "Device=\"Qualcomm Wireless Processor Subsystem Device\""
+        ]
+      },
+      "subsys_device.nt": {
+        "delete": true
+      },
+      "subsys_device.nt.hw": {
+        "delete": true
+      },
+      "subsys_device.nt.services": {
+        "delete": true
+      },
+      "subsys_device.nt.wdf": {
+        "delete": true
+      },
+      "subsys_device_qsm.nt": {
+        "delete": true
+      },
+      "subsys_device_qsm.nt.hw": {
+        "delete": true
+      },
+      "subsys_device_qsm.nt.services": {
+        "delete": true
+      },
+      "subsys_service_inst": {
+        "delete": true
+      },
+      "subsys_wdfsect": {
+        "delete": true
+      },
+      "subsysacl": {
+        "delete": true
+      },
+      "subsysinst": {
+        "delete": true
+      },
+      "version": {
+        "remove": [
+          "provider=%qualcomm%",
+          "driverver=06/12/2024,2.0.4056.4400",
+          "catalogfile=qcsubsys7280.cat"
+        ],
+        "add": [
+          "Provider=%Provider%",
+          "DriverVer=12/08/2026,2.0.4056.4408",
+          "CatalogFile=qcsubsys7280-garnet.cat"
+        ]
+      },
+      "wdtfsocdevicecategory": {
+        "delete": true
+      }
+    }
+  },
+  "qcipcrouter7280": {
+    "sections": {
+      "destinationdirs": {
+        "remove": [
+          "defaultdestdir=13"
+        ],
+        "add": [
+          "Drivers_Dir=13"
+        ]
+      },
+      "garnet_parameters": {
+        "new": true,
+        "add": [
+          "HKR,\"Parameters\",\"ProcessorID\",0x00010001,1",
+          "HKR,\"Parameters\",\"NumTransports\",0x00010001,1",
+          "HKR,\"Parameters\\0\",\"Type\",0x00010001,1",
+          "HKR,\"Parameters\\0\",\"Transport\",,\"SMEM\"",
+          "HKR,\"Parameters\\0\",\"RemoteSS\",,\"wpss\"",
+          "HKR,\"Parameters\\0\",\"Options\",0x00010001,0",
+          "HKR,\"Parameters\\0\",\"PortName\",,\"IPCRTR\"",
+          "HKR,\"Parameters\\0\",\"MaxIntents\",0x00010001,4",
+          "HKR,\"Parameters\\0\\0\",\"Size\",0x00010001,0x80",
+          "HKR,\"Parameters\\0\\0\",\"Count\",0x00010001,0x10",
+          "HKR,\"Parameters\\0\\1\",\"Size\",0x00010001,0x200",
+          "HKR,\"Parameters\\0\\1\",\"Count\",0x00010001,8",
+          "HKR,\"Parameters\\0\\2\",\"Size\",0x00010001,0x480",
+          "HKR,\"Parameters\\0\\2\",\"Count\",0x00010001,5",
+          "HKR,\"Parameters\\0\\3\",\"Size\",0x00010001,0x2080",
+          "HKR,\"Parameters\\0\\3\",\"Count\",0x00010001,1"
+        ]
+      },
+      "ipc_router": {
+        "delete": true
+      },
+      "ipc_router_device.nt": {
+        "remove": [
+          "addproperty=wdtfsocdevicecategory",
+          "addreg=wppreg"
+        ]
+      },
+      "ipc_router_device.nt.hw": {
+        "remove": [
+          "addreg=ipc_router"
+        ],
+        "add": [
+          "AddReg=IPC_ROUTER_HW"
+        ]
+      },
+      "ipc_router_device.nt.services": {
+        "remove": [
+          "addservice=qcipc_router,%spsvcinst_assocservice%,ipc_router_service_inst"
+        ],
+        "add": [
+          "AddService=QCIPC_ROUTER,0x00000002,IPC_ROUTER_Service"
+        ]
+      },
+      "ipc_router_device.nt.wdf": {
+        "remove": [
+          "kmdfservice=qcipc_router,ipc_router_wdfsect"
+        ],
+        "add": [
+          "KmdfService=QCIPC_ROUTER,IPC_ROUTER_Wdf"
+        ]
+      },
+      "ipc_router_hw": {
+        "new": true,
+        "add": [
+          "HKR,,Security,,\"D:P(A;;GA;;;BA)(A;;GA;;;SY)(A;;GA;;;S-1-5-84-0-0-0-0-0)\"",
+          "HKR,,DeviceCharacteristics,0x00010001,0x100"
+        ]
+      },
+      "ipc_router_reg": {
+        "delete": true
+      },
+      "ipc_router_service": {
+        "new": true,
+        "add": [
+          "DisplayName=%DeviceDesc%",
+          "ServiceType=1",
+          "StartType=3",
+          "ErrorControl=1",
+          "ServiceBinary=%13%\\qcipcrouter7280.sys",
+          "AddReg=Garnet_Parameters"
+        ]
+      },
+      "ipc_router_service_inst": {
+        "delete": true
+      },
+      "ipc_router_wdf": {
+        "new": true,
+        "add": [
+          "KmdfLibraryVersion=1.33"
+        ]
+      },
+      "ipc_router_wdfsect": {
+        "delete": true
+      },
+      "qualcomm.ntarm64.10.0...16299": {
+        "remove": [
+          "%ipc_router.devicedesc%=ipc_router_device,acpi\\qcom0a0d"
+        ],
+        "add": [
+          "%DeviceDesc%=IPC_ROUTER_Device,ACPI\\QCOM0A0D"
+        ]
+      },
+      "strings": {
+        "remove": [
+          "diskid1=\"wdf ipc_router installation disk\"",
+          "ipc_router.devicedesc=\"qualcomm(r) data ipc router device\"",
+          "ipc_router.svcdesc=\"qualcomm(r) data ipc router device\"",
+          "reg_dword=0x00010001",
+          "reg_qword=0x000b0001",
+          "reg_sz=0x00000000",
+          "spsvcinst_assocservice=0x00000002"
+        ],
+        "add": [
+          "DiskId1=\"Garnet WPSS IPC Router staging\"",
+          "DeviceDesc=\"Qualcomm IPC Router (Garnet WPSS only)\""
+        ]
+      },
+      "version": {
+        "remove": [
+          "driverver=06/12/2024,1.0.4056.4400",
+          "catalogfile=qcipcrouter7280.cat"
+        ],
+        "add": [
+          "DriverVer=12/07/2026,1.0.4056.4401",
+          "CatalogFile=qcipcrouter7280-garnet.cat"
+        ]
+      },
+      "wdtfsocdevicecategory": {
+        "delete": true
+      },
+      "wppreg": {
+        "delete": true
+      }
+    }
+  },
+  "qcwlan7180": {
+    "sections": {
+      "bdwlanfiles": {
+        "remove": [
+          "bdwlanu.b67",
+          "bdwlanu.b5b",
+          "bdwlanu.b59",
+          "bdwlan.b71",
+          "bdwlan.b67",
+          "bdwlan.b5b",
+          "bdwlan.b59",
+          "bdwlan.b48",
+          "bdwlan.b47",
+          "bdwlan.b46",
+          "bdwlan.b37",
+          "bdwlan.b36"
+        ],
+        "add": [
+          "bdwlan.bff",
+          "bdwlanu.bff"
+        ]
+      },
+      "qcwlan.addpath.addreg": {
+        "delete": true
+      },
+      "qcwlan.i.addpath": {
+        "delete": true
+      },
+      "qcwlan.ndi.ntarm64": {
+        "remove": [
+          "copyfiles=qcwlan.copyfiles,bdwlanfiles,wlanfwfiles"
+        ],
+        "add": [
+          "CopyFiles          = QcWlan.CopyFiles, bdwlanFiles"
+        ]
+      },
+      "qcwlan.ndi.ntarm64.interfaces": {
+        "delete": true
+      },
+      "qcwlan.nmodem.ndi.ntarm64": {
+        "remove": [
+          "copyfiles=qcwlan.copyfiles,bdwlanfiles,wlanfwfiles"
+        ],
+        "add": [
+          "CopyFiles          = QcWlan.CopyFiles, bdwlanFiles"
+        ]
+      },
+      "qcwlan.nmodem.ndi.ntarm64.interfaces": {
+        "delete": true
+      },
+      "qcwlan.reg": {
+        "add": [
+          "HKR, Parameters, waitWlfwSvcTimeout, 0x00010001, 60",
+          "HKR, , enableSMMU, 0x00010001, 0",
+          "HKR, , ClaimACForMSA0, 0x00010001, 0",
+          "HKR, , enableFwVerValidation, 0x00010001, 0"
+        ]
+      },
+      "qualcomm.ntarm64.10.0...16299": {
+        "remove": [
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b",
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_idps7180",
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_idp07180",
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_cls07180",
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_cqds7180",
+          "%wlan.devicedesc%=qcwlan.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_cqss7180",
+          "%wlan.devicedesc%=qcwlan.nmodem.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_clsa7180",
+          "%wlan.devicedesc%=qcwlan.nmodem.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_idpa7180",
+          "%wlan.devicedesc%=qcwlan.nmodem.ndi.ntarm64,qcms\\ven_qcom&dev_082b&subsys_claq7180"
+        ],
+        "add": [
+          "%WLAN.DeviceDesc%    = QcWlan.NMODEM.ndi.NTARM64, WPSS\\VEN_QCOM&DEV_0A28"
+        ]
+      },
+      "sourcedisksfiles": {
+        "remove": [
+          "wlanmdsp.mbn=1,",
+          "data.msc=1,",
+          "bdwlanu.bin=1,",
+          "bdwlanu.b67=1,",
+          "bdwlanu.b5b=1,",
+          "bdwlanu.b59=1,",
+          "bdwlan.bin=1,",
+          "bdwlan.b71=1,",
+          "bdwlan.b67=1,",
+          "bdwlan.b5b=1,",
+          "bdwlan.b59=1,",
+          "bdwlan.b48=1,",
+          "bdwlan.b47=1,",
+          "bdwlan.b46=1,",
+          "bdwlan.b37=1,",
+          "bdwlan.b36=1,",
+          "qcwlan7180.sys=1"
+        ],
+        "add": [
+          "Data.msc = 1",
+          "bdwlan.bin = 1",
+          "bdwlan.bff = 1",
+          "bdwlanu.bin = 1",
+          "bdwlanu.bff = 1"
+        ]
+      },
+      "version": {
+        "remove": [
+          "driverver=11/19/2024,1.0.1030.0000",
+          "catalogfile=qcwlan7180.cat"
+        ],
+        "add": [
+          "DriverVer = 12/10/2026,1.0.4056.4407",
+          "CatalogFile = qcwlan7180-garnet.cat"
+        ]
+      },
+      "wlanfwfiles": {
+        "remove": [
+          "wlanmdsp.mbn"
+        ]
+      }
+    }
+  }
+}

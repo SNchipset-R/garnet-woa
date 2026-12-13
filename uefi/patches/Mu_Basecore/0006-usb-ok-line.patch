@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] usb ok line
+
+---
+diff --git a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
+index f401aa32816fef7d59db752daf23935cfdfc49cc..3d105c97669bfbb322d71965904a452b8fea3222 100644
+--- a/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
++++ b/MdeModulePkg/Bus/Usb/UsbBusDxe/UsbEnumer.c
+@@ -888,6 +888,17 @@ DeviceRetry:
+   }
+ 
+   DEBUG ((DEBUG_INFO, "UsbEnumerateNewDev: device %d is now in CONFIGED state\n", Address));
++  DEBUG ((
++    DEBUG_WARN,
++    "USB: %04x:%04x class %02x speed %d addr %d tier %d port %d OK\n",
++    Child->DevDesc->Desc.IdVendor,
++    Child->DevDesc->Desc.IdProduct,
++    Child->DevDesc->Desc.DeviceClass,
++    Child->Speed,
++    Address,
++    Child->Tier,
++    Child->ParentPort + 1
++    ));
+ 
+   //
+   // Host assigns and loads a device driver.

@@ -1,0 +1,50 @@
+; GarnetDisp.inf - Safe Native WDDM KMDOD Display Driver for Xiaomi garnet (SM7435)
+; SPDX-License-Identifier: MIT
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Display
+ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 12/13/2026,1.0.0.0
+CatalogFile = GarnetDisp.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+GarnetDisp.sys = 1
+
+[Manufacturer]
+%MfgName% = GarnetDisp,NTARM64
+
+[GarnetDisp.NTARM64]
+%DeviceDesc% = GarnetDisp_Inst, ACPI\QCOM0710
+%DeviceDesc% = GarnetDisp_Inst, ACPI\GRNT0710
+
+[GarnetDisp_Inst]
+FeatureScore = F9
+CopyFiles    = GarnetDisp_CopyFiles
+
+[GarnetDisp_CopyFiles]
+GarnetDisp.sys
+
+[GarnetDisp_Inst.Services]
+AddService = GarnetDisp, 0x00000002, GarnetDisp_Service_Inst
+
+[GarnetDisp_Service_Inst]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 0
+ServiceBinary = %13%\GarnetDisp.sys
+
+[Strings]
+ProviderName = "garnet-woa"
+MfgName      = "Xiaomi garnet WoA"
+DiskName     = "Garnet WDDM KMDOD Display Driver Disk"
+DeviceDesc   = "Qualcomm Adreno 710 Display-Only Adapter (garnet KMDOD)"
+ServiceDesc  = "Garnet WDDM KMDOD Display Driver"

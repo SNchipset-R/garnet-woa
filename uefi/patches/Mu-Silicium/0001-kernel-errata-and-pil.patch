@@ -1,0 +1,935 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] kernel errata and pil
+
+---
+diff --git a/Silicon/Qualcomm/QcomPkg/Library/ErrataPatchesLib/ErrataPatchesLib.c b/Silicon/Qualcomm/QcomPkg/Library/ErrataPatchesLib/ErrataPatchesLib.c
+index 2e59076c1776d4892b3734ef305427c2a5f56c62..52cc1baab0f61676e9816e6fce72d00aa8691e9a 100644
+--- a/Silicon/Qualcomm/QcomPkg/Library/ErrataPatchesLib/ErrataPatchesLib.c
++++ b/Silicon/Qualcomm/QcomPkg/Library/ErrataPatchesLib/ErrataPatchesLib.c
+@@ -36,7 +36,7 @@ ApplyReadActlrEl1Patch (
+     InvalidateInstructionCacheRange   ((VOID *)Current, ARM64_INSTRUCTION_LENGTH);
+ 
+     // Show Progress
+-    DEBUG ((EFI_D_WARN, "[WINLOAD] Patched ACTLR_EL1 Instruction at 0x%p\n", Current));
++    DEBUG ((EFI_D_WARN, "[KEP] Patched ACTLR_EL1 Instruction at 0x%p\n", Current));
+   }
+ }
+ #endif
+diff --git a/Silicon/Silicium/SiliciumPkg/Include/Library/KernelErrataPatcherLib.h b/Silicon/Silicium/SiliciumPkg/Include/Library/KernelErrataPatcherLib.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..8917232086fe62bbb77bcec6ad4811c241c0e6a3
+--- /dev/null
++++ b/Silicon/Silicium/SiliciumPkg/Include/Library/KernelErrataPatcherLib.h
+@@ -0,0 +1,10 @@
++/** G56 public entry for the BDS-linked KernelErrataPatcherLib. **/
++#ifndef _KERNEL_ERRATA_PATCHER_LIB_PUBLIC_H_
++#define _KERNEL_ERRATA_PATCHER_LIB_PUBLIC_H_
++
++#include <Uefi.h>
++
++VOID
++KepAdspLoadFromUfs (VOID);
++
++#endif
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+index be1382146d728f61cf17b6101ffc67ac490581de..7051878eeeefdc43859a9814dd7de6f29fbc1464 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.c
+@@ -9,9 +9,19 @@
+ **/
+ 
+ #include <Library/DebugLib.h>
++#include <Library/BaseLib.h>
++#include <Library/UefiBootManagerLib.h>
++#include <Protocol/HardwareInterrupt.h>
++#include <Library/BaseMemoryLib.h>
++#include <Library/ArmLib.h>
+ #include <Library/UefiBootServicesTableLib.h>
+ #include <Library/ErrataPatchesLib.h>
+ #include <Library/PerformanceLib.h>
++#include <Library/TimerLib.h>
++#include <Library/IoLib.h>
++#include <Protocol/EFIClock.h>
++#include <Protocol/BlockIo.h>
++#include <Protocol/PartitionInfo.h>
+ 
+ #include "KernelErrataPatcherLib.h"
+ 
+@@ -27,6 +37,623 @@ STATIC EFI_EXIT_BOOT_SERVICES mOrigExitBootServices = NULL;
+ extern EFI_PHYSICAL_ADDRESS mWinloadBase;
+ extern EFI_PHYSICAL_ADDRESS mWinloadEnd;
+ 
++STATIC CONST CHAR8  *mTouchClockNames[] = {
++  "gcc_qupv3_wrap_1_m_ahb_clk",
++  "gcc_qupv3_wrap_1_s_ahb_clk",
++  "gcc_qupv3_wrap1_core_2x_clk",
++  "gcc_qupv3_wrap1_core_clk",
++  "gcc_qupv3_wrap1_s3_clk"
++};
++
++// Touch SPI = wrapper 1 local SE3 (0xA8C000; DT clock 0x54). TOUCH_SE_INDEX.md.
++STATIC CONST UINT32  mTouchClockHz[] = {
++  0,
++  0,
++  0,
++  0,
++  12000000
++};
++
++// G30: touch pins. TLMM_GPIO_CFGn @ 0x0F100000 + n*0x1000: PULL[1:0] (3=up),
++// FUNC[5:2], DRV[8:6] (mA=(v+1)*2), OE[9]; IN_OUT @ +4, bit1 = output value.
++// SE3 pins 10-13 -> func 1 (qup1_se3), DT drive 10/13 6 mA, 11/12 4 mA, no pull.
++// GPIO96 reset: GPIO out high (deasserted). GPIO98 irq: GPIO in, pull-up.
++#define KEP_TLMM_CFG(n)    (0x0F100000 + (n) * 0x1000)
++STATIC CONST UINT8  mTouchPin[]  = { 10, 11, 12, 13, 96, 98 };
++STATIC CONST UINT32 mTouchCfg[]  = {
++  (2 << 6) | (1 << 2) | 0,            // 10: drv 6 mA, func 1, no pull
++  (1 << 6) | (1 << 2) | 0,            // 11: drv 4 mA
++  (1 << 6) | (1 << 2) | 0,            // 12: drv 4 mA
++  (2 << 6) | (1 << 2) | 0,            // 13: drv 6 mA (CS)
++  (1 << 9) | (3 << 6) | (0 << 2) | 3, // 96: OE, drv 8 mA, gpio, pull-up
++  (0 << 6) | (0 << 2) | 3             // 98: in, drv 2 mA, gpio, pull-up
++};
++
++STATIC
++VOID
++KepTouchPins (
++  VOID
++  )
++{
++  UINTN  Index;
++
++  for (Index = 0; Index < ARRAY_SIZE (mTouchPin); Index++) {
++    if (mTouchPin[Index] == 96) {
++      MmioWrite32 (KEP_TLMM_CFG (96) + 4, 0);   // drive low before enabling OE
++    }
++    MmioWrite32 (KEP_TLMM_CFG (mTouchPin[Index]), mTouchCfg[Index]);
++  }
++}
++
++// G43: touch recipe status, printed once at EBS as a single summary line.
++// clk: 1 = all 5 clock votes ok. smmu: SIDs mapped/present (expect 2).
++// iov: 1 = IOVDD on, 2 = already high, 0x11..0x17 = skipped (gate), 0xE = rollback.
++// avdd: 1 = RPMh vote issued, 0x21..0x25 = failed stage, 0 = not run.
++STATIC UINT32  mKepClkSt  = 0;
++STATIC UINT32  mKepSmmuSt = 0;
++STATIC UINT32  mKepIovSt  = 0;
++STATIC UINT32  mKepAvddSt = 0;
++STATIC UINT8       mKepAdRan    = 0;
++STATIC EFI_STATUS  mKepAdStatus = EFI_NOT_STARTED;
++STATIC EFI_STATUS  mKepWpStatus = EFI_NOT_STARTED;
++// G65: BT power-on result, printed after the adsp line at EBS.
++STATIC UINT32      mKepBtLdo, mKepBtTx = 0xFF, mKepBtG61, mKepBtMs;
++
++STATIC EFI_GUID mKepPilProtocolGuid = {
++  0x1F4F1DA3, 0x4D8D, 0x4894, { 0xBA, 0x2A, 0x13, 0xD3, 0x20, 0x7F, 0x97, 0x39 }
++};
++
++// QcomPkg.dec:71; Qualcomm partition driver installs this with the GPT
++// entry, Mu PartitionDxe does not. PILDxe requires it on the selected handle.
++STATIC EFI_GUID mKepPartitionRecordGuid = {
++  0xFE2555BE, 0xD716, 0x4686, { 0xB9, 0xD0, 0x79, 0xDB, 0x59, 0x21, 0xB7, 0x0D }
++};
++
++typedef EFI_STATUS (EFIAPI *KEP_PIL_PROCESS_IMAGE) (IN CHAR16 *Name);
++typedef struct { UINT64 Revision; KEP_PIL_PROCESS_IMAGE ProcessPilImage; } KEP_PIL_PROTOCOL;
++
++// G34b/G78: pre-EBS apps-SMMU mapping for unmatched QUP1 SE3 (0x403), GPI
++// (0x416), and WLAN CE streams (0x4c0, 0x4c1). Classic SMR layout
++// (ID0.EXIDS=1 but sCR0.EXIDENABLE=0):
++// VALID bit31 | MASK[30:16]=0 | ID[14:0]. Only MmioWrite32: no TLB, sCR0 or
++// CB writes. S2CR(n)=0 (TYPE=translate, CBNDX=0, same as USB's s2cr) is
++// written before SMR(n) becomes VALID; CB0.SCTLR.M=0 is the bypass (Qualcomm
++// hyp faults S2CR TYPE=bypass). Page/CB geometry as in G33.
++#define KEP_SMMU_BASE          0x15000000
++#define KEP_SMMU_SMR(n)        (0x15000800 + (UINTN)(n) * 4)
++#define KEP_SMMU_S2CR(n)       (0x15000C00 + (UINTN)(n) * 4)
++
++STATIC CONST UINT32  mKepMapSids[] = { 0x403, 0x416, 0x4c0, 0x4c1 };
++
++STATIC
++UINT32
++KepSmmuRead (
++  IN UINTN  Address
++  )
++{
++  UINT32  Value;
++
++  Value = MmioRead32 (Address);
++  ArmDataSynchronizationBarrier ();
++  return Value;
++}
++
++STATIC
++VOID
++KepTouchSmmuMap (
++  VOID
++  )
++{
++  UINT32  SCr0;
++  UINT32  Id0;
++  UINT32  Id1;
++  UINT32  NumSmr;
++  UINT32  ScanLimit;
++  UINT32  StreamIdMask;
++  UINT32  PageSize;
++  UINT32  CbSpace;
++  UINT32  Sctlr;
++  UINT32  Smr;
++  UINT32  S2cr;
++  UINT32  Sid;
++  UINT32  Want;
++  UINT32  Used[4];
++  UINT32  MatchCount;
++  UINTN   Index;
++  UINTN   SidIndex;
++  UINTN   Free;
++
++  SCr0 = KepSmmuRead (KEP_SMMU_BASE + 0x00);
++  Id0  = KepSmmuRead (KEP_SMMU_BASE + 0x20);
++  Id1  = KepSmmuRead (KEP_SMMU_BASE + 0x24);
++  NumSmr = Id0 & 0xff;
++
++  // Trapped/inaccessible register space: no SMR/S2CR/CB access.
++  if ((Id0 == 0) || (Id0 == 0xFFFFFFFF)) {
++    return;
++  }
++
++  ScanLimit = (NumSmr > 128) ? 128 : NumSmr;
++  StreamIdMask = (((Id0 & BIT8) != 0) && ((SCr0 & BIT3) != 0)) ? 0xffff : 0x7fff;
++  PageSize = ((Id1 & BIT31) != 0) ? 0x10000 : 0x1000;
++  CbSpace = (UINT32)(KEP_SMMU_BASE + ((UINTN)1 << (((Id1 >> 28) & 0x7) + 1)) * PageSize);
++
++  // CB0.SCTLR.M=0 is required before any SMR/S2CR write.
++  Sctlr = KepSmmuRead (CbSpace);
++  if ((Sctlr & 1) != 0) {
++    return;
++  }
++
++  Used[0] = Used[1] = Used[2] = Used[3] = 0;
++  for (SidIndex = 0; SidIndex < ARRAY_SIZE (mKepMapSids); SidIndex++) {
++    Sid  = mKepMapSids[SidIndex];
++    Want = 0x80000000 | Sid;
++
++    // Scan every valid SMR: >1 match is ambiguous, 1 match is left as-is.
++    MatchCount = 0;
++    for (Index = 0; Index < ScanLimit; Index++) {
++      Smr = KepSmmuRead (KEP_SMMU_SMR (Index));
++      if ((Smr & BIT31) == 0) {
++        continue;
++      }
++      if ((((Smr & StreamIdMask) ^ Sid) & ~((Smr >> 16) & 0x7fff) & StreamIdMask) == 0) {
++        MatchCount++;
++      }
++    }
++    if (MatchCount > 1) {
++      continue;
++    }
++    if (MatchCount == 1) {
++      mKepSmmuSt++;
++      continue;
++    }
++
++    // Lowest free SMR (VALID=0), never reused across the two SIDs.
++    Free = ScanLimit;
++    for (Index = 0; Index < ScanLimit; Index++) {
++      if ((Used[Index / 32] & ((UINT32)1 << (Index % 32))) != 0) {
++        continue;
++      }
++      Smr = KepSmmuRead (KEP_SMMU_SMR (Index));
++      if ((Smr & BIT31) == 0) {
++        Free = Index;
++        break;
++      }
++    }
++    if (Free == ScanLimit) {
++      continue;
++    }
++    Used[Free / 32] |= (UINT32)1 << (Free % 32);
++
++    MmioWrite32 (KEP_SMMU_S2CR (Free), 0);
++    ArmDataSynchronizationBarrier ();
++    MmioWrite32 (KEP_SMMU_SMR (Free), Want);
++    ArmDataSynchronizationBarrier ();
++
++    S2cr = KepSmmuRead (KEP_SMMU_S2CR (Free));
++    Smr  = KepSmmuRead (KEP_SMMU_SMR (Free));
++    if ((Smr == Want) && (S2cr == 0)) {
++      mKepSmmuSt++;
++    } else {
++      // Rollback on readback mismatch.
++      MmioWrite32 (KEP_SMMU_SMR (Free), 0);
++      ArmDataSynchronizationBarrier ();
++    }
++  }
++}
++
++// G36b: PM6150L SID4 GPIO3 (touch IOVDD 1.8 V, shared display extvdd) output
++// high through the installed SPMIDxe protocol. Slot +0x08 = ReadLong,
++// +0x10 = WriteLong; x1 = BusId (TOUCH_POWER.md, PMIC_SPMI_BUTTONS.md).
++// Qualcomm statuses are small codes: compare with 0, never EFI_ERROR.
++STATIC EFI_GUID  mKepSpmiProtocolGuid = {
++  0xFA5F306B, 0xF47D, 0x4AC4, { 0xA4, 0x7D, 0x88, 0x2F, 0x82, 0x04, 0xEC, 0x30 }
++};
++
++typedef EFI_STATUS (EFIAPI *KEP_SPMI_READ_LONG) (
++  VOID    *This,
++  UINT32   BusId,
++  UINT32   SlaveId,
++  UINT32   Priority,
++  UINT32   Address,
++  UINT8   *Data,
++  UINT32   Len,
++  UINT32  *BytesRead
++  );
++
++// ABI verified at SPMIDxe.efi 0x14B4: (This, BusId, SlaveId, Priority, Address, Data, Len).
++typedef EFI_STATUS (EFIAPI *KEP_SPMI_WRITE_LONG) (
++  VOID        *This,
++  UINT32       BusId,
++  UINT32       SlaveId,
++  UINT32       Priority,
++  UINT32       Address,
++  CONST UINT8 *Data,
++  UINT32       Len
++  );
++
++// G49: SPMI protocol handle saved by KepTouchIovddEnable (rev-checked).
++STATIC VOID  *mKepSpmi = NULL;
++
++STATIC
++VOID
++KepTouchIovddEnable (
++  VOID
++  )
++{
++  VOID                 *Spmi;
++  KEP_SPMI_READ_LONG    ReadLong;
++  KEP_SPMI_WRITE_LONG   WriteLong;
++  EFI_STATUS            St;
++  EFI_STATUS            St1;
++  EFI_STATUS            St2;
++  UINT32                Done;
++  UINT8                 Type;
++  UINT8                 Subtype;
++  UINT8                 Rt;
++  UINT8                 Cfg[7];
++  UINT8                 OutputHigh;
++  UINT8                 OutputMode;
++  UINT8                 InputMode;
++  UINT8                 OutputLow;
++
++  Spmi       = NULL;
++  Type       = 0;
++  Subtype    = 0;
++  Rt         = 0;
++  OutputHigh = 0x80;
++  OutputMode = 0x01;
++  InputMode  = 0x00;
++  OutputLow  = 0x00;
++  St1        = EFI_NOT_READY;
++  St2        = EFI_NOT_READY;
++  ZeroMem (Cfg, sizeof (Cfg));
++
++  St = gBS->LocateProtocol (&mKepSpmiProtocolGuid, NULL, &Spmi);
++  if ((St != 0) || (Spmi == NULL) || (*(UINT64 *)Spmi != 0x10003)) {
++    mKepIovSt = 0x11;
++    return;
++  }
++  mKepSpmi  = Spmi;
++  ReadLong  = *(KEP_SPMI_READ_LONG *)((UINT8 *)Spmi + 0x08);
++  WriteLong = *(KEP_SPMI_WRITE_LONG *)((UINT8 *)Spmi + 0x10);
++  if ((ReadLong == NULL) || (WriteLong == NULL)) {
++    mKepIovSt = 0x12;
++    return;
++  }
++
++  // Gates: peripheral identity (LV GPIO), current state input/enabled, low.
++  Done = 0;
++  St = ReadLong (Spmi, 0, 4, 0, 0xC204, &Type, 1, &Done);
++  if ((St != 0) || (Done != 1)) {
++    mKepIovSt = 0x13;
++    return;
++  }
++  Done = 0;
++  St = ReadLong (Spmi, 0, 4, 0, 0xC205, &Subtype, 1, &Done);
++  if ((St != 0) || (Done != 1) || (Type != 0x10) || (Subtype != 0x10)) {
++    mKepIovSt = 0x14;
++    return;
++  }
++  Done = 0;
++  St = ReadLong (Spmi, 0, 4, 0, 0xC210, &Rt, 1, &Done);
++  if ((St != 0) || (Done != 1)) {
++    mKepIovSt = 0x15;
++    return;
++  }
++  Done = 0;
++  St = ReadLong (Spmi, 0, 4, 0, 0xC240, Cfg, sizeof (Cfg), &Done);
++  if ((St != 0) || (Done != sizeof (Cfg))) {
++    mKepIovSt = 0x16;
++    return;
++  }
++  if ((Cfg[0] != 0x00) || (Cfg[6] != 0x80)) {
++    mKepIovSt = 0x17;
++    return;
++  }
++  if ((Rt & BIT0) != 0) {
++    mKepIovSt = 2;
++    return;
++  }
++
++  St1 = WriteLong (Spmi, 0, 4, 0, 0xC244, &OutputHigh, 1);
++  if (St1 == 0) {
++    St2 = WriteLong (Spmi, 0, 4, 0, 0xC240, &OutputMode, 1);
++  }
++  MicroSecondDelay (1000);
++
++  // Readback verifies the write; rollback to input/low on mismatch.
++  Done = 0;
++  St = ReadLong (Spmi, 0, 4, 0, 0xC240, Cfg, sizeof (Cfg), &Done);
++  if ((St == 0) && (Done == sizeof (Cfg)) && (St1 == 0) && (St2 == 0) &&
++      (Cfg[0] == 0x01) && (Cfg[4] == 0x80)) {
++    mKepIovSt = 1;
++    MicroSecondDelay (10000);
++    return;
++  }
++
++  WriteLong (Spmi, 0, 4, 0, 0xC240, &InputMode, 1);
++  WriteLong (Spmi, 0, 4, 0, 0xC244, &OutputLow, 1);
++  mKepIovSt = 0xE;
++}
++
++// G41: rails on (AVDD voted at ReadyToBoot, IOVDD just enabled), reset held
++// low by KepTouchPins. FocalTech sequence: 10 ms with reset low, deassert
++// GPIO96 high (active-low reset), then 200 ms.
++STATIC
++VOID
++KepTouchResetRelease (
++  VOID
++  )
++{
++  MicroSecondDelay (10000);
++  MmioWrite32 (KEP_TLMM_CFG (96) + 4, 2);
++  MicroSecondDelay (200000);
++}
++
++// G42e: RPMh ACTIVE vote for touch AVDD ldoe9 3.224 V, issued at ReadyToBoot
++// so the allocation inside IssueCommandSet cannot invalidate Winload's later
++// MapKey. ABI: TOUCH_POWER.md. No delete of the client handle (no delete
++// slot/caller recovered).
++STATIC EFI_GUID  gKepRpmhProtocolGuid = {
++  0xE1D0B573, 0xF29F, 0x495D, { 0x93, 0x52, 0xCA, 0x0D, 0xD4, 0x2A, 0x0A, 0x74 }
++};
++
++typedef struct { UINT32 Addr, Data, Flags; } KEP_RPMH_CMD;
++typedef struct { UINT32 SetType, Count, Result; KEP_RPMH_CMD Cmd[3]; } KEP_RPMH_SET;
++typedef EFI_STATUS (EFIAPI *KEP_RPMH_CLIENT) (UINT32 Type, CONST CHAR8 *Name, VOID **Handle);  // 8-byte handle
++typedef EFI_STATUS (EFIAPI *KEP_RPMH_ISSUE) (VOID *Handle, KEP_RPMH_SET *Set, UINT32 *Completion);
++
++STATIC CONST CHAR8  mKepRpmhName[] = "pmic";
++
++STATIC
++VOID
++KepTouchAvddVote (
++  VOID
++  )
++{
++  VOID                 *Rpmh;
++  KEP_RPMH_CLIENT       Client;
++  KEP_RPMH_ISSUE        Issue;
++  KEP_RPMH_SET          Set;
++  VOID                 *Handle;
++  UINT32                Completion;
++
++  Rpmh       = NULL;
++  Handle     = NULL;
++  Completion = ~0U;
++
++  // Voltage 3224 mV, NORMAL mode 7, enable last. Flags=2 is the
++  // binary-observed Pmic ACTIVE value.
++  ZeroMem (&Set, sizeof (Set));
++  Set.SetType      = 0;                  // ACTIVE
++  Set.Count        = 3;
++  Set.Result       = 0;
++  Set.Cmd[0].Addr  = 0x42b00;
++  Set.Cmd[0].Data  = 3224;
++  Set.Cmd[0].Flags = 2;
++  Set.Cmd[1].Addr  = 0x42b08;
++  Set.Cmd[1].Data  = 7;
++  Set.Cmd[1].Flags = 2;
++  Set.Cmd[2].Addr  = 0x42b04;
++  Set.Cmd[2].Data  = 1;
++  Set.Cmd[2].Flags = 2;
++
++  if ((gBS->LocateProtocol (&gKepRpmhProtocolGuid, NULL, &Rpmh) != 0) || (Rpmh == NULL)) {
++    mKepAvddSt = 0x21;
++    return;
++  }
++  if (*(UINT64 *)Rpmh != 0x10001) {
++    mKepAvddSt = 0x22;
++    return;
++  }
++
++  // The function pointers are the values in the table slots.
++  Client = *(KEP_RPMH_CLIENT *)((UINT8 *)Rpmh + 0x30);
++  Issue  = *(KEP_RPMH_ISSUE  *)((UINT8 *)Rpmh + 0x78);
++  if ((Client == NULL) || (Issue == NULL)) {
++    mKepAvddSt = 0x23;
++    return;
++  }
++
++  // Type 2 = /pmic/target key 0x4C idx0 (CDB) = only RpmhDxe DRV record.
++  if ((Client (2, mKepRpmhName, &Handle) != 0) || (Handle == NULL)) {
++    mKepAvddSt = 0x24;
++    return;
++  }
++
++  // Completion-out is nonzero (1) on the working G42e path: not checked.
++  if (Issue (Handle, &Set, &Completion) != 0) {
++    mKepAvddSt = 0x25;
++    return;
++  }
++  mKepAvddSt = 1;
++}
++
++STATIC
++VOID
++KepTouchClocks (
++  VOID
++  )
++{
++  EFI_CLOCK_PROTOCOL  *Clk;
++  EFI_STATUS          St;
++  UINTN               ClockId;
++  UINT32              ResultHz;
++  BOOLEAN             AllOk;
++  UINTN               Index;
++
++  Clk = NULL;
++  AllOk = FALSE;
++  St = gBS->LocateProtocol (&gEfiClockProtocolGuid, NULL, (VOID **)&Clk);
++  if (!EFI_ERROR (St) && (Clk != NULL) && (Clk->Version == EFI_CLOCK_PROTOCOL_VERSION)) {
++    AllOk = TRUE;
++    for (Index = 0; Index < ARRAY_SIZE (mTouchClockNames); Index++) {
++      ClockId = 0;
++      St = Clk->GetClockID (Clk, mTouchClockNames[Index], &ClockId);
++      if (EFI_ERROR (St)) {
++        AllOk = FALSE;
++        continue;
++      }
++
++      if (mTouchClockHz[Index] != 0) {
++        ResultHz = 0;
++        St = Clk->SetClockFreqHz (
++                    Clk,
++                    ClockId,
++                    mTouchClockHz[Index],
++                    EFI_CLOCK_FREQUENCY_HZ_CLOSEST,
++                    &ResultHz
++                    );
++        if (EFI_ERROR (St)) {
++          AllOk = FALSE;
++        }
++      }
++
++      St = Clk->EnableClock (Clk, ClockId);
++      if (EFI_ERROR (St)) {
++        AllOk = FALSE;
++      }
++    }
++  }
++  mKepClkSt = AllOk ? 1 : 0;
++
++  KepTouchPins ();
++  KepTouchSmmuMap ();
++  KepTouchIovddEnable ();
++  KepTouchResetRelease ();
++  DEBUG ((EFI_D_ERROR, "KEP: touch clk=%x smmu=%x iov=%x avdd=%x\n",
++    mKepClkSt, mKepSmmuSt, mKepIovSt, mKepAvddSt));
++  DEBUG ((EFI_D_ERROR, "KEP: adsp=%x wpss=%lx\n", (UINT32)mKepAdStatus, (UINT64)mKepWpStatus));
++  DEBUG ((EFI_D_ERROR, "KEP: bt ldo=%x tx=%x g61=%x ms=%x\n", mKepBtLdo, mKepBtTx, mKepBtG61, mKepBtMs));
++}
++
++// G59: one BDS-context UFS/PIL attempt. ConnectAll first so UFS GPT partition
++// children exist; match the unique modem_a GPT label, install the Qualcomm
++// partition record, mask IPCC 0x105..0x107, then request FULL_ADSP once.
++VOID
++KepAdspLoadFromUfs (
++  VOID
++  )
++{
++  EFI_STATUS                        St;
++  EFI_HANDLE                        *Handles;
++  EFI_HANDLE                        ModemHandle;
++  EFI_PARTITION_INFO_PROTOCOL       *Part;
++  EFI_PARTITION_ENTRY               *ModemEntry;
++  EFI_PARTITION_ENTRY               *RecordCopy;
++  VOID                              *Existing;
++  EFI_HARDWARE_INTERRUPT_PROTOCOL   *HwInt;
++  KEP_PIL_PROTOCOL                  *Pil;
++  UINTN                             Count;
++  UINTN                             Found;
++  UINTN                             Index;
++
++  if (mKepAdRan != 0) {
++    return;
++  }
++  mKepAdRan = 1;
++  mKepAdStatus = EFI_NOT_STARTED;
++  EfiBootManagerConnectAll ();
++  Handles = NULL;
++  ModemHandle = NULL;
++  ModemEntry = NULL;
++  RecordCopy = NULL;
++  Existing = NULL;
++  HwInt = NULL;
++  Found = 0;
++  Count = 0;
++  St = gBS->LocateHandleBuffer (
++              ByProtocol, &gEfiBlockIoProtocolGuid, NULL, &Count, &Handles
++              );
++  if (EFI_ERROR (St)) {
++    mKepAdStatus = St;
++    goto Done;
++  }
++  for (Index = 0; Index < Count; Index++) {
++    Part = NULL;
++    if (EFI_ERROR (gBS->HandleProtocol (
++                       Handles[Index], &gEfiPartitionInfoProtocolGuid, (VOID **)&Part
++                       )) || Part == NULL || Part->Type != PARTITION_TYPE_GPT) {
++      continue;
++    }
++    if (StrCmp (Part->Info.Gpt.PartitionName, L"modem_a") == 0) {
++      ModemHandle = Handles[Index];
++      ModemEntry = &Part->Info.Gpt;
++      Found++;
++    }
++  }
++  if (Found != 1) {
++    mKepAdStatus = EFI_NOT_FOUND;
++    goto Done;
++  }
++
++  Pil = NULL;
++  St = gBS->LocateProtocol (&mKepPilProtocolGuid, NULL, (VOID **)&Pil);
++  if (EFI_ERROR (St) || Pil == NULL || Pil->Revision != 0x10003 ||
++      Pil->ProcessPilImage == NULL) {
++    mKepAdStatus = EFI_ERROR (St) ? St : EFI_UNSUPPORTED;
++    goto Done;
++  }
++
++  // G56e: supply the Qualcomm partition-record protocol PILDxe looks for.
++  // Copy the 128-byte GPT entry into BootServicesData (protocol-owned on
++  // success); skip if another driver already installed it. No UFS write.
++  St = gBS->HandleProtocol (
++              ModemHandle, &mKepPartitionRecordGuid, &Existing
++              );
++  if (EFI_ERROR (St)) {
++    RecordCopy = NULL;
++    St = gBS->AllocatePool (
++                EfiBootServicesData, sizeof (EFI_PARTITION_ENTRY),
++                (VOID **)&RecordCopy
++                );
++    if (!EFI_ERROR (St) && (RecordCopy != NULL) && (ModemEntry != NULL)) {
++      CopyMem (RecordCopy, ModemEntry, sizeof (EFI_PARTITION_ENTRY));
++      St = gBS->InstallMultipleProtocolInterfaces (
++                  &ModemHandle, &mKepPartitionRecordGuid, RecordCopy, NULL
++                  );
++      if (EFI_ERROR (St)) {
++        gBS->FreePool (RecordCopy);
++      }
++    }
++  }
++
++  // G56f: mask the three ADSP IPCC SPIs before PIL. UEFI's GIC has no
++  // handler; a level-IRQ from a started ADSP loops as "Spurious GIC
++  // interrupt: 0x105". Disable only; Windows re-enables them later.
++  HwInt = NULL;
++  St = gBS->LocateProtocol (
++              &gHardwareInterruptProtocolGuid, NULL, (VOID **)&HwInt
++              );
++  if (!EFI_ERROR (St) && (HwInt != NULL) &&
++      (HwInt->DisableInterruptSource != NULL)) {
++    HwInt->DisableInterruptSource (HwInt, 0x105);
++    HwInt->DisableInterruptSource (HwInt, 0x106);
++    HwInt->DisableInterruptSource (HwInt, 0x107);
++  }
++
++  St = Pil->ProcessPilImage (L"FULL_ADSP");
++  mKepAdStatus = St;
++
++  // WPSS (adrastea, PAS 6) PIL for Wi-Fi (G66/G79): IPCC SPIs are already
++  // masked above; also mask the WPSS watchdog (GSIV 619, DT SPI 0x24B) so a
++  // bite cannot loop in UEFI's GIC. Windows (qcsubsys/qcwlan) attaches later.
++  if (!EFI_ERROR (St)) {
++    if ((HwInt != NULL) && (HwInt->DisableInterruptSource != NULL)) {
++      HwInt->DisableInterruptSource (HwInt, 619);
++    }
++    mKepWpStatus = Pil->ProcessPilImage (L"FULL_WPSS");
++  } else {
++    mKepWpStatus = EFI_ABORTED;
++  }
++
++Done:
++  if (Handles != NULL) {
++    gBS->FreePool (Handles);
++  }
++}
++
+ STATIC
+ BOOLEAN
+ KepParseAllocatedMemory (
+@@ -97,6 +724,7 @@ KepAllocatePagesHook (
+ 
+   // Apply Platform Specific Patches
+   ApplyPlatformErrataPatches (mWinloadBase, mWinloadEnd);
++  DEBUG ((EFI_D_WARN, "[KEP] Winload ACTLR_EL1 scan complete\n"));
+ 
+   // Reprotect Winload .text Section
+   Status = SetWinloadProtection (TRUE);
+@@ -143,7 +771,10 @@ KepExitBootServicesHook (
+   }
+ 
+   // Patch Transfer to Kernel
+-  PatchWinloadTransferToKernel (ShellCode, ShellCodeSize);
++  Status = PatchWinloadTransferToKernel (ShellCode, ShellCodeSize);
++  if (EFI_ERROR (Status)) {
++    DEBUG ((EFI_D_ERROR, "[KEP] Shellcode injection failed! Status = %r\n", Status));
++  }
+ 
+   // Reprotect Winload .text Section
+   Status = SetWinloadProtection (TRUE);
+@@ -152,6 +783,7 @@ KepExitBootServicesHook (
+   }
+ 
+ exit:
++  KepTouchClocks ();
+   // Call Original EBS
+   return gBS->ExitBootServices (ImageHandle, MapKey);
+ }
+@@ -173,6 +805,10 @@ ReadyToBootHandler (
+   // Calculate new CRC32
+   gBS->Hdr.CRC32 = 0;
+   gBS->CalculateCrc32 (gBS, sizeof (EFI_BOOT_SERVICES), &gBS->Hdr.CRC32);
++  DEBUG ((EFI_D_WARN, "[KEP] ReadyToBoot hooks installed\n"));
++
++  // G42: rpmh ACTIVE vote here, after hooks are installed but before EBS.
++  KepTouchAvddVote ();
+ 
+   // Close Event
+   gBS->CloseEvent (Event);
+@@ -190,7 +826,7 @@ KernelErrataPatcherLibConstructor (
+   // Create Ready To Boot Event
+   Status = gBS->CreateEventEx (EVT_NOTIFY_SIGNAL, TPL_CALLBACK, ReadyToBootHandler, NULL, &gEfiEventReadyToBootGuid, &ReadyToBootEvent);
+   if (EFI_ERROR (Status)) {
+-    DEBUG ((EFI_D_ERROR, "%a: Failed to Create Ready To Boot Event! Status = %r\n", __FUNCTION__, Status));
++    DEBUG ((EFI_D_ERROR, "[KEP] Failed to Create Ready To Boot Event! Status = %r\n", Status));
+     return EFI_SUCCESS;
+   }
+ 
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.h b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.h
+index 1abc705ad915b514b1b92096f4060ec7f37b232e..c88d2376550509ef3865f61e6a043684ff8b7f47 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.h
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.h
+@@ -31,10 +31,21 @@ IsWinloadMemory (
+ EFI_STATUS
+ SetWinloadProtection (IN BOOLEAN Enable);
+ 
+-VOID
++EFI_STATUS
++SetMemoryProtection (
++  IN EFI_PHYSICAL_ADDRESS Base,
++  IN UINTN                Length,
++  IN BOOLEAN              Enable
++  );
++
++EFI_STATUS
+ PatchWinloadTransferToKernel (
+   IN UINT8 *ShellCode,
+   IN UINTN  ShellCodeSize
+   );
+ 
++// G56: one BDS-context UFS/PIL attempt; it only requests a read-only PIL load.
++VOID
++KepAdspLoadFromUfs (VOID);
++
+ #endif /* _KERNEL_ERRATA_PATCHER_LIB_H_ */
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
+index c9b0a1320f09e9c7763dcf31a9ed43fcaf253ad6..8c99fcbb2b7c29190b5f889cf86cfd4470196b5a 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/KernelErrataPatcherLib.inf
+@@ -21,20 +21,35 @@
+ 
+ [Packages]
+   MdePkg/MdePkg.dec
++  EmbeddedPkg/EmbeddedPkg.dec
++  MdeModulePkg/MdeModulePkg.dec
+   SiliciumPkg/SiliciumPkg.dec
++  QcomPkg/QcomPkg.dec
+ 
+ [LibraryClasses]
+   DebugLib
++  ArmLib
++  UefiBootManagerLib
+   UefiBootServicesTableLib
+   CacheMaintenanceLib
+   ErrataPatchesLib
+   PerformanceLib
+   BaseMemoryLib
+   BaseLib
++  TimerLib
++  IoLib
++  PrintLib
+ 
+ [Protocols]
+   gEfiMemoryAttributeProtocolGuid
++  gEfiClockProtocolGuid
++  gEfiBlockIoProtocolGuid
++  gEfiDevicePathProtocolGuid
++  gEfiPartitionInfoProtocolGuid
++  gEfiSimpleFileSystemProtocolGuid
++  gHardwareInterruptProtocolGuid
+ 
+ [Guids]
+   gEfiEventExitBootServicesGuid
+   gEfiEventReadyToBootGuid
++  gEfiFileInfoGuid
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/MemoryAttribute.c b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/MemoryAttribute.c
+index 1d7404cc1040e8f342d5eaccfd3e5e5008484d80..bc264e1b07e6f1fa9f41d9f34fb6a8c1d3e16a46 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/MemoryAttribute.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/MemoryAttribute.c
+@@ -25,31 +25,53 @@ extern EFI_PHYSICAL_ADDRESS mWinloadBase;
+ extern EFI_PHYSICAL_ADDRESS mWinloadEnd;
+ 
+ EFI_STATUS
+-SetWinloadProtection (IN BOOLEAN Enable)
++SetMemoryProtection (
++  IN EFI_PHYSICAL_ADDRESS Base,
++  IN UINTN                Length,
++  IN BOOLEAN              Enable
++  )
+ {
+   // Verify Memory Attribute Protocol
+   if (mMemoryAttributeProtocol == NULL) {
+     return EFI_SUCCESS;
+   }
+ 
+-  // Verify Winload Memory Range
+-  if (mWinloadBase == 0 || mWinloadEnd == 0) {
++  if (Base == 0 || Length == 0) {
+     return EFI_INVALID_PARAMETER;
+   }
+ 
+-  // Set Memory Length
+-  UINTN WinloadLength = ALIGN_VALUE ((mWinloadEnd - mWinloadBase), EFI_PAGE_SIZE);
++  UINTN Offset = (UINTN)Base & (EFI_PAGE_SIZE - 1);
++  Base        &= ~(EFI_PAGE_SIZE - 1);
++  Length       = ALIGN_VALUE (Length + Offset, EFI_PAGE_SIZE);
+ 
+   // Set / Clear Read-Only Memory Attribute
+-  return Enable ? mMemoryAttributeProtocol->SetMemoryAttributes   (mMemoryAttributeProtocol, mWinloadBase, WinloadLength, EFI_MEMORY_RO)
+-                : mMemoryAttributeProtocol->ClearMemoryAttributes (mMemoryAttributeProtocol, mWinloadBase, WinloadLength, EFI_MEMORY_RO);
++  return Enable ? mMemoryAttributeProtocol->SetMemoryAttributes   (mMemoryAttributeProtocol, Base, Length, EFI_MEMORY_RO)
++                : mMemoryAttributeProtocol->ClearMemoryAttributes (mMemoryAttributeProtocol, Base, Length, EFI_MEMORY_RO);
++}
++
++EFI_STATUS
++SetWinloadProtection (IN BOOLEAN Enable)
++{
++  // Verify Winload Memory Range
++  if (mWinloadBase == 0 || mWinloadEnd == 0) {
++    return EFI_INVALID_PARAMETER;
++  }
++
++  return SetMemoryProtection (mWinloadBase, mWinloadEnd - mWinloadBase, Enable);
+ }
+ 
+ EFI_STATUS
+ LocateMemoryAttributeProtocol (VOID)
+ {
++  EFI_STATUS Status;
++
+   // Locate Memory Attribute Protocol
+-  gBS->LocateProtocol (&gEfiMemoryAttributeProtocolGuid, NULL, (VOID *)&mMemoryAttributeProtocol);
++  Status = gBS->LocateProtocol (&gEfiMemoryAttributeProtocolGuid, NULL, (VOID *)&mMemoryAttributeProtocol);
++  if (EFI_ERROR (Status) || mMemoryAttributeProtocol == NULL) {
++    DEBUG ((EFI_D_WARN, "[KEP] Memory Attribute Protocol unavailable: %r\n", Status));
++  } else {
++    DEBUG ((EFI_D_WARN, "[KEP] Memory Attribute Protocol available\n"));
++  }
+ 
+   return EFI_SUCCESS;
+ }
+diff --git a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/Winload.c b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/Winload.c
+index 9ba5d341d0ab7dccacaecc86c12186256bae075f..f07405b4b833219a9102b7586b73dfbd58bd3138 100644
+--- a/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/Winload.c
++++ b/Silicon/Silicium/SiliciumPkg/Library/KernelErrataPatcherLib/Winload.c
+@@ -14,6 +14,7 @@
+ #include <Library/AssemblyUtilsLib.h>
+ #include <Library/BaseLib.h>
+ 
++#include "KernelErrataPatcherLib.h"
+ #include "Winload.h"
+ 
+ //
+@@ -168,14 +169,16 @@ IsWinloadMemory (
+   return FALSE;
+ }
+ 
+-VOID
++EFI_STATUS
+ PatchWinloadTransferToKernel (
+   IN UINT8 *ShellCode,
+   IN UINTN  ShellCodeSize)
+ {
++  EFI_STATUS Status;
++
+   // Verify Winload Memory Range
+   if (mWinloadBase == 0 || mWinloadEnd == 0) {
+-    return;
++    return EFI_NOT_READY;
+   }
+ 
+   // Go thru each Codebase Semester
+@@ -197,7 +200,14 @@ PatchWinloadTransferToKernel (
+       }
+ 
+       // Show Detected Codebase Semester
+-      DEBUG ((EFI_D_WARN, "[WINLOAD] Detected Codebase Semester = %a\n", CodebaseSemester[i].Name));
++      DEBUG ((EFI_D_WARN, "[KEP] Detected Codebase Semester = %a\n", CodebaseSemester[i].Name));
++
++      // The shellcode can occupy PE header padding before .text.
++      Status = SetMemoryProtection (NewTransferToKernelAddr, ShellCodeSize, FALSE);
++      if (EFI_ERROR (Status)) {
++        DEBUG ((EFI_D_ERROR, "[KEP] Failed to Unprotect Shell Code Range! Status = %r\n", Status));
++        return Status;
++      }
+ 
+       // Inject Shell Code
+       CopyMem ((VOID *)NewTransferToKernelAddr, (CONST VOID *)ShellCode, ShellCodeSize);
+@@ -211,13 +221,20 @@ PatchWinloadTransferToKernel (
+       WriteBackInvalidateDataCacheRange ((VOID *)Current, ARM64_INSTRUCTION_LENGTH);
+       InvalidateInstructionCacheRange   ((VOID *)Current, ARM64_INSTRUCTION_LENGTH);
+ 
++      Status = SetMemoryProtection (NewTransferToKernelAddr, ShellCodeSize, TRUE);
++      if (EFI_ERROR (Status)) {
++        DEBUG ((EFI_D_ERROR, "[KEP] Failed to Reprotect Shell Code Range! Status = %r\n", Status));
++        return Status;
++      }
++
+       // Show Progress
+-      DEBUG ((EFI_D_WARN, "[WINLOAD] Injected Shell Code at 0x%p\n",        NewTransferToKernelAddr));
+-      DEBUG ((EFI_D_WARN, "[WINLOAD] Patched Branch Instruction at 0x%p\n", Current));
+-      return;
++      DEBUG ((EFI_D_WARN, "[KEP] Injected Shell Code at 0x%p\n",        NewTransferToKernelAddr));
++      DEBUG ((EFI_D_WARN, "[KEP] Patched Branch Instruction at 0x%p\n", Current));
++      return EFI_SUCCESS;
+     }
+   }
+ 
+   // Show Failure
+-  DEBUG ((EFI_D_ERROR, "[WINLOAD] Failed to Detect Codebase Semester!\n"));
++  DEBUG ((EFI_D_ERROR, "[KEP] Failed to Detect Codebase Semester!\n"));
++  return EFI_NOT_FOUND;
+ }

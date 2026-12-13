@@ -1,0 +1,136 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] garnet platform
+
+---
+diff --git a/Platforms/Xiaomi/garnetPkg/Include/APRIORI.inc b/Platforms/Xiaomi/garnetPkg/Include/APRIORI.inc
+index a4bcaad23cac0ebbc5db5b9ff1198ccded050dc8..8b160144b349e0af7398f4b7e162660f6343bfbc 100644
+--- a/Platforms/Xiaomi/garnetPkg/Include/APRIORI.inc
++++ b/Platforms/Xiaomi/garnetPkg/Include/APRIORI.inc
+@@ -83,7 +83,7 @@ APRIORI DXE {
+   INF Binaries/garnet/QcomPkg/Drivers/ChargerExDxe/ChargerExDxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/XhciPciEmulationDxe/XhciPciEmulationDxe.inf
+-  INF Binaries/garnet/QcomPkg/Drivers/XhciDxe/XhciDxe.inf
++  INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+ 
+   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+diff --git a/Platforms/Xiaomi/garnetPkg/Include/DXE.inc b/Platforms/Xiaomi/garnetPkg/Include/DXE.inc
+index e3c70d89b572a7b08848368db58617dad3d63233..894c5b472db1f5268d02c47b7f267997170cc698 100644
+--- a/Platforms/Xiaomi/garnetPkg/Include/DXE.inc
++++ b/Platforms/Xiaomi/garnetPkg/Include/DXE.inc
+@@ -15,7 +15,7 @@
+ 
+   INF MdeModulePkg/Universal/WatchdogTimerDxe/WatchdogTimer.inf
+   INF MdeModulePkg/Universal/CapsuleRuntimeDxe/CapsuleRuntimeDxe.inf
+-  INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
++  INF MdeModulePkg/Universal/Variable/RuntimeDxe/VariableRuntimeDxe.inf
+   INF EmbeddedPkg/EmbeddedMonotonicCounter/EmbeddedMonotonicCounter.inf
+   INF MdeModulePkg/Universal/ResetSystemRuntimeDxe/ResetSystemRuntimeDxe.inf
+   INF EmbeddedPkg/RealTimeClockRuntimeDxe/RealTimeClockRuntimeDxe.inf
+@@ -40,9 +40,9 @@
+   INF MdeModulePkg/Universal/Disk/DiskIoDxe/DiskIoDxe.inf
+   INF MdeModulePkg/Universal/Disk/PartitionDxe/PartitionDxe.inf
+   INF FatPkg/EnhancedFatDxe/Fat.inf
++  INF Binaries/garnet/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+   INF MdeModulePkg/Universal/Disk/UnicodeCollation/EnglishDxe/EnglishDxe.inf
+ 
+-  INF Binaries/garnet/QcomPkg/Drivers/UFSDxe/UFSDxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/CmdDbDxe/CmdDbDxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/PwrUtilsDxe/PwrUtilsDxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/RpmhDxe/RpmhDxe.inf
+@@ -83,7 +83,7 @@
+   INF Binaries/garnet/QcomPkg/Drivers/DDRInfoDxe/DDRInfoDxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/UsbfnDwc3Dxe/UsbfnDwc3Dxe.inf
+   INF Binaries/garnet/QcomPkg/Drivers/XhciPciEmulationDxe/XhciPciEmulationDxe.inf
+-  INF Binaries/garnet/QcomPkg/Drivers/XhciDxe/XhciDxe.inf
++  INF MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+ 
+   INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+   INF MdeModulePkg/Bus/Usb/UsbKbDxe/UsbKbDxe.inf
+diff --git a/Platforms/Xiaomi/garnetPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Xiaomi/garnetPkg/Library/MemoryMapLib/MemoryMapLib.c
+index 7e2c42e2351c530c1ce08fd1e5421a9dc32b377e..837671f233dd4d267bda29babdaaae52bab30d1b 100644
+--- a/Platforms/Xiaomi/garnetPkg/Library/MemoryMapLib/MemoryMapLib.c
++++ b/Platforms/Xiaomi/garnetPkg/Library/MemoryMapLib/MemoryMapLib.c
+@@ -6,15 +6,21 @@ gMemoryDescriptor[] = {
+   // Name, Address, Length, HobOption, ResourceType, ResourceAttribute, MemoryType, ArmAttribute
+ 
+   // DDR Regions
++  {"HYP Region",        0x80000000, 0x00600000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
++  // NOALIAS: fake "WinBoot ImageBase" (0x10000000, no DRAM) removed. bootmgr
++  // took TTBR0=0x102A4000 from it (VA==PA per UEFI) -> walk to non-DRAM.
+   {"DT BLOB",           0x80600000, 0x00040000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+   {"AOP",               0x80800000, 0x000A0000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
++  {"XBL Log",           0x808E4000, 0x0001C000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"TME",               0x808A0000, 0x00044000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+   {"SMEM",              0x80900000, 0x00200000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"CPUCP FW",          0x80B00000, 0x00100000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"PIL Reserved",      0x84B00000, 0x1C900000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
++  {"WLAN FW",           0x82A00000, 0x00300000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"Display Demura",    0xA1400000, 0x02B00000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
+   {"DBI Dump",          0xA6000000, 0x00F00000, NoHob,  MMAP_IO, INITIALIZED, Conv,   UNCACHED_UNBUFFERED_XN},
+   {"FD Reserved",       0xA7000000, 0x00100000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
++  {"Global Sync",       0xA6F00000, 0x00100000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"UEFI FD",           0xA7100000, 0x00300000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+   {"UEFI FD Reserved",  0xA7400000, 0x00200000, AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+   {"Info Blk",          0xA7601000, 0x00001000, AddMem, SYS_MEM, SYS_MEM_CAP, RtData, WRITE_BACK_XN},
+@@ -28,12 +34,13 @@ gMemoryDescriptor[] = {
+   {"Kernel",            0xA8000000, 0x10000000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+   {"Display Reserved",  0xB8000000, 0x02B00000, AddMem, MEM_RES, SYS_MEM_CAP, Reserv, WRITE_THROUGH_XN},
+   {"OEM VM",            0xBB000000, 0x05000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+-  {"MTE Reserved",      0xC0000000, 0x20000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
++  {"MTE Reserved",      0xC0000000, 0x20000000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+   {"VM PIL",            0xE0000000, 0x05700000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+   {"TZ STATS",          0xE8800000, 0x00100000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"TAGS",              0xE8900000, 0x00680000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"QTEE",              0xE8F80000, 0x00500000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"TZApps Reserved",   0xEA000000, 0x07400000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
++  {"TZApps Front",      0xE9480000, 0x00B80000, AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+   {"DXE Heap",          0xF8000000, 0x07C00000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK_XN},
+   {"HYP Reserved",      0x830000000,0x10000000, AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, WRITE_BACK_XN},
+ 
+diff --git a/Platforms/Xiaomi/garnetPkg/garnet.dsc b/Platforms/Xiaomi/garnetPkg/garnet.dsc
+index 50defe90eb7786fc2a55067de7006f2b2c5fb549..61c3f39e58e1826099422e10f94e927d8d648d32 100644
+--- a/Platforms/Xiaomi/garnetPkg/garnet.dsc
++++ b/Platforms/Xiaomi/garnetPkg/garnet.dsc
+@@ -34,6 +34,11 @@
+ !include NetraniPkg/NetraniPkg.dsc.inc
+ 
+ [PcdsFixedAtBuild]
++  #
++  # Screen log level: ERROR|WARN only (recipe, cosmetic)
++  #
++  gEfiMdePkgTokenSpaceGuid.PcdDebugPrintErrorLevel|0x80000002
++
+   #
+   # DDR Memory
+   #
+@@ -81,4 +86,9 @@
+   #
+   # ACPI Tables
+   #
+-  #garnet/AcpiTables.inf
++  garnet/AcpiTables.inf
++
++  #
++  # USB host: open-source xHCI (replaces Qcom prebuilt XhciDxe, same FILE_GUID)
++  #
++  MdeModulePkg/Bus/Pci/XhciDxe/XhciDxe.inf
+diff --git a/Platforms/Xiaomi/garnetPkg/garnet.fdf b/Platforms/Xiaomi/garnetPkg/garnet.fdf
+index f16b6d7c4fd1de0b328d21d0f0dbffb156e6420b..d4201fe372547a3e11d755d5482ab060e6d1ae48 100644
+--- a/Platforms/Xiaomi/garnetPkg/garnet.fdf
++++ b/Platforms/Xiaomi/garnetPkg/garnet.fdf
+@@ -91,9 +91,9 @@ READ_LOCK_STATUS   = TRUE
+   INF SiliciumPkg/Drivers/SmBiosTableDxe/SmBiosTableDxe.inf
+ 
+   # ACPI
+-  #INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+-  #INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+-  #INF RuleOverride = ACPITABLE garnet/AcpiTables.inf
++  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
++  INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
++  INF RuleOverride = ACPITABLE garnet/AcpiTables.inf
+ 
+   # IORT DT
+   INF QcomPkg/Drivers/IortDtDxe/IortDtDxe.inf

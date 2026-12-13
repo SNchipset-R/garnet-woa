@@ -1,0 +1,77 @@
+; Gt9916rTouch.inf - Goodix GT9916R SPI HID Touch Minidriver for Xiaomi garnet (SM7435)
+; SPDX-License-Identifier: MIT
+[Version]
+Signature      = "$WINDOWS NT$"
+Class          = HIDClass
+ClassGuid      = {745A17A0-74D3-11D0-B6FE-00A0C90F57DA}
+Provider       = %Provider_Name%
+DriverVer      = 12/13/2026,1.0.0.0
+CatalogFile    = Gt9916rTouch.cat
+PnpLockdown    = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %Installation_Disk%,,,""
+
+[SourceDisksFiles]
+Gt9916rTouch.sys = 1,,
+
+[Manufacturer]
+%Manufacturer_Name% = Standard,NTARM64
+
+[Standard.NTARM64]
+%Device_Desc% = Gt9916r_Device.NT, ACPI\GTX09916
+%Device_Desc% = Gt9916r_Device.NT, ACPI\GDIX9916
+
+[Gt9916r_Device.NT]
+CopyFiles = Gt9916r_CopyFiles
+
+[Gt9916r_CopyFiles]
+Gt9916rTouch.sys
+
+[Gt9916r_Device.NT.HW]
+AddReg = Gt9916r_HW_AddReg
+
+[Gt9916r_HW_AddReg]
+HKR,, "UpperFilters",    %REG_MULTI_SZ%, mshidkmdf
+HKR,, "MultiportDevice", %REG_DWORD%,    0
+
+[Gt9916r_Device.NT.Wdf]
+KmdfService = Gt9916rTouch, Gt9916r_Wdf
+
+[Gt9916r_Wdf]
+KmdfLibraryVersion = 1.15
+
+[Gt9916r_Device.NT.Services]
+AddService = Gt9916rTouch, %SPSVCINST_ASSOCSERVICE%, Gt9916r_Service_Inst
+
+[Gt9916r_Service_Inst]
+DisplayName    = %Service_Desc%
+ServiceType    = %SERVICE_KERNEL_DRIVER%
+StartType      = %SERVICE_DEMAND_START%
+ErrorControl   = %SERVICE_ERROR_NORMAL%
+ServiceBinary  = %13%\Gt9916rTouch.sys
+LoadOrderGroup = Base
+AddReg         = Gt9916r_Params_AddReg
+
+[Gt9916r_Params_AddReg]
+HKR, "Parameters", "SpiDummyBytes", %REG_DWORD%, 3
+HKR, "Parameters", "MaxX",          %REG_DWORD%, 1220
+HKR, "Parameters", "MaxY",          %REG_DWORD%, 2712
+HKR, "Parameters", "DisableSpi",    %REG_DWORD%, 0
+
+[Strings]
+Provider_Name          = "garnet-woa"
+Manufacturer_Name      = "Goodix"
+Installation_Disk      = "Goodix GT9916R SPI Touch Installation Disk"
+Device_Desc            = "Goodix GT9916R SPI Touch (garnet)"
+Service_Desc           = "Goodix GT9916R SPI Touch Driver (garnet)"
+
+SPSVCINST_ASSOCSERVICE = 0x00000002
+SERVICE_KERNEL_DRIVER  = 1
+SERVICE_DEMAND_START   = 3
+SERVICE_ERROR_NORMAL   = 1
+REG_MULTI_SZ           = 0x00010000
+REG_DWORD              = 0x00010001

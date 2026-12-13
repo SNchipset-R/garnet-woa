@@ -1,0 +1,59 @@
+; garnetminipep - diagnostic BSRC-provider stub (no hardware access).
+; StartType=3 (demand, unchanged from v0): v1 registers the PoFx plugin in
+; DriverEntry. With demand start the user must start MPEP, then restart the
+; SPI device (pnputil /restart-device) so it registers with PoFx afterwards.
+; Service StartType alone does not prove PnP device start order; correlate
+; boot evidence before treating interface/PEP timing as established.
+
+[Version]
+Signature="$Windows NT$"
+Class=System
+ClassGuid={4D36E97D-E325-11CE-BFC1-08002BE10318}
+Provider=%ProviderName%
+DriverVer = 12/07/2026,0.2.6.0
+CatalogFile=minipep.cat
+PnpLockdown=1
+
+[Manufacturer]
+%ProviderName%=Standard,NTARM64
+
+[Standard.NTARM64]
+%MPEP.DeviceDesc%=MPEP_Device, ACPI\GRNT0001
+
+[SourceDisksNames.arm64]
+1=%DiskName%,,
+
+[SourceDisksFiles.arm64]
+minipep.sys=1,,
+
+[DestinationDirs]
+DefaultDestDir=12
+MPEP_CopyFiles=12
+
+[MPEP_Device.NT]
+CopyFiles=MPEP_CopyFiles
+
+[MPEP_Device.NT.Services]
+AddService=garnetminipep,0x00000002,MPEP_Service_Inst
+
+[MPEP_Service_Inst]
+DisplayName=%MPEP.SvcDesc%
+ServiceType=1
+StartType=3 ; SERVICE_DEMAND_START (safe: a bad boot-start driver would break every G26 boot)
+ErrorControl=1
+ServiceBinary=%12%\minipep.sys
+
+[MPEP_Device.NT.Wdf]
+KmdfService=garnetminipep,MPEP_Wdf
+
+[MPEP_Wdf]
+KmdfLibraryVersion=1.15
+
+[MPEP_CopyFiles]
+minipep.sys
+
+[Strings]
+ProviderName="garnet-woa"
+DiskName="Garnet miniPEP Installation Disk"
+MPEP.DeviceDesc="Garnet miniPEP diagnostic device"
+MPEP.SvcDesc="Garnet miniPEP diagnostic service"

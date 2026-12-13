@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Garnet UEFI contributors <noreply@example.invalid>
+Subject: [PATCH] pil config
+
+---
+diff --git a/garnet/RawFiles/uefipil.cfg b/garnet/RawFiles/uefipil.cfg
+index 8c96bf22..5f90ce80 100644
+--- a/garnet/RawFiles/uefipil.cfg
++++ b/garnet/RawFiles/uefipil.cfg
+@@ -25,6 +25,7 @@ ImageLoadInfoSize = 200
+ #SPSS
+ ImageFv
+ FULL_ADSP
++FULL_WPSS
+ 
+ ########################################################################
+ ## 
+@@ -43,9 +44,9 @@ FULL_ADSP
+ ########################################################################\
+ [FULL_ADSP]
+ Type = elf_split
+-#PartiLabel = modem_a
++PartiLabel = modem_a
+ #PartiRootGuid = 
+-PartiGuid = "EBD0A0A2 B9E5 4433 87C0 68B6B72699C7"
++#PartiGuid = "EBD0A0A2 B9E5 4433 87C0 68B6B72699C7"
+ ImagePath = \image\adsp
+ SubsysID = 1
+ ResvMemoryStart = 0x9F500000
+@@ -111,7 +112,7 @@ Type = elf_split
+ PartiLabel = modem_a
+ #PartiRootGuid = 
+ #PartiGuid = "EBD0A0A2 B9E5 4433 87C0 68B6B72699C7"
+-ImagePath = \image\wpss
++ImagePath = \image\adrastea\wpss
+ SubsysID = 6
+ ResvMemoryStart = 0x85300000
+ ResvMemorySize =  0x01900000

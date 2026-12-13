@@ -1,0 +1,37 @@
+# Public sources used for the KMDF-on-Linux feasibility test (2026-11-27)
+# No uploads. Hashes are SHA-256 of the files as downloaded.
+
+Microsoft.Windows.WDK.ARM64 10.0.26100.1 (44,280,407 B)
+URL: https://api.nuget.org/v3-flatcontainer/microsoft.windows.wdk.arm64/10.0.26100.1/microsoft.windows.wdk.arm64.10.0.26100.1.nupkg
+SHA256: 221f5fbd021623f7eb6926aadce07bfeda186c3c6293f6c901d9143e3f662a0c
+Extracted to wdk/ (162 MiB). Supplies km+shared+um headers, wdf/kmdf/1.15/.../wdf.h,
+ARM64 libs ntoskrnl.lib, hal.lib, bufferoverflowfastfailk.lib, wdfldr.lib, wdfdriverentry.lib.
+Local patches (required on a case-sensitive FS, see docs/informes/KMDF_TOOLCHAIN.md):
+- wdk/c/Include/10.0.26100.0/km/wdm.h: "&##_variable" -> "& _variable" (clang token-paste error)
+- symlinks in wdk/c/Include/wdf/kmdf/1.15/: WdfQueryInterface.h, WdfWMI.h, wdfDmaEnabler.h,
+  wdfDmaTransaction.h, wdfCommonBuffer.h -> lowercase file names.
+
+Microsoft.Windows.SDK.CPP 10.0.26100.1 (155,613,545 B) - headers only; only
+c/Include/10.0.26100.0/shared/* retained (13 MiB) into sdk/
+URL: https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp/10.0.26100.1/microsoft.windows.sdk.cpp.10.0.26100.1.nupkg
+SHA256: b4730a467a8f29145fc0136b2b3f626767e985f6aa6e32f1352953c38d6ff5d2
+Needed for sal.h, specstrings.h, driverspecs.h (absent from the WDK nupkg).
+Local symlink: sdk/c/Include/10.0.26100.0/shared/DriverSpecs.h -> driverspecs.h.
+
+Microsoft.Windows.SDK.CPP.arm64 10.0.26100.1 (102,748,117 B) - DOWNLOADED, NOT NEEDED,
+file removed: contains only user-mode ARM64 .lib files; WDK nupkg already has kernel libs.
+URL: https://api.nuget.org/v3-flatcontainer/microsoft.windows.sdk.cpp.arm64/10.0.26100.1/microsoft.windows.sdk.cpp.arm64.10.0.26100.1.nupkg
+SHA256: e0d6e5e019e28d92f24c9807afb04ad9e95ec685a1f742c30c3c7fe5abd0a109
+
+osslsigncode 2.13-1 amd64 .deb (87,624 B), extracted with `dpkg-deb -x` into
+osslsigncode-pkg/ (no sudo, no system install)
+URL: https://mirror.raiolanetworks.com/ubuntu/pool/universe/o/osslsigncode/osslsigncode_2.13-1_amd64.deb
+SHA256: 7d80c47e028989190da846518f83fd6afcbda05100d37affaaf36c9af9aa5e9b
+
+xwin 0.10.0 was checked but not downloaded: its README states it only fetches
+MSVC CRT + Windows SDK (no WDK), so it cannot supply KMDF headers/libs.
+Release page: https://github.com/Jake-Shadle/xwin/releases
+
+Local host toolchain (no download): clang/clang-cl/lld-link/llvm-lib/llvm-rc 21.1.8,
+OpenSSL 3.5.5, gcc, pkg-config with libcrypto headers.
+2026-12-08 TRIM: *.nupkg deleted (192 MB, re-downloadable from NuGet by name/version above); extracted sdk/ + wdk/ kept and proven by the 2026-12-08 amssstats driver build.

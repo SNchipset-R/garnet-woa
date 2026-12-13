@@ -1,0 +1,69 @@
+// Copyright (c) Microsoft Corporation. All Rights Reserved. 
+// Copyright (c) Bingxing Wang. All Rights Reserved. 
+
+#pragma once
+
+#include <wdm.h>
+#include <wdf.h>
+#include <hidport.h>
+#define RESHUB_USE_HELPER_ROUTINES
+#include <reshub.h>
+#include "trace.h"
+#include "hid.h"
+#include "_spb.h"
+
+//
+// Memory tags
+//
+#define TOUCH_POOL_TAG                  (ULONG)'cuoT'
+#define TOUCH_POWER_POOL_TAG            (ULONG)'PuoT'
+
+//
+// Constants
+//
+#define MODE_MULTI_TOUCH                0x02
+#define FINGER_STATUS                   0x01 // finger down
+
+NTSTATUS 
+TchAllocateContext(
+    OUT VOID **ControllerContext,
+    IN WDFDEVICE FxDevice
+    );
+
+NTSTATUS 
+TchFreeContext(
+    IN VOID *ControllerContext
+    );
+
+NTSTATUS
+TchStartDevice(
+	IN VOID* ControllerContext,
+	IN SPB_CONTEXT* SpbContext
+);
+
+NTSTATUS 
+TchStopDevice(
+    IN VOID *ControllerContext,
+    IN SPB_CONTEXT *SpbContext
+    );
+
+NTSTATUS
+TchStandbyDevice(
+	IN VOID* ControllerContext,
+	IN SPB_CONTEXT* SpbContext,
+	IN VOID* ReportContext
+	);
+
+NTSTATUS 
+TchWakeDevice(
+    IN VOID *ControllerContext,
+    IN SPB_CONTEXT *SpbContext
+    );
+
+NTSTATUS
+TchPowerSettingCallback(
+    _In_ LPCGUID SettingGuid,
+    _In_ PVOID Value,
+    _In_ ULONG ValueLength,
+    _Inout_opt_ PVOID Context
+);

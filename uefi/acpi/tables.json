@@ -1,0 +1,51 @@
+{
+  "APIC": {
+    "original_sha256": "a04a81fbc4f81f743f53f08db0feaf4aaae50702016f0f32b456b7f7900aa7cc",
+    "sha256": "d0cbd4971ce955678f0da2e938f34c1d02175525aaeb56265e8bb087b1542da2",
+    "edits": [
+      [
+        4,
+        5,
+        "d5"
+      ],
+      [
+        9,
+        10,
+        "dc"
+      ],
+      [
+        680,
+        681,
+        "01"
+      ],
+      [
+        694,
+        695,
+        "20"
+      ],
+      [
+        715,
+        716,
+        "26"
+      ],
+      [
+        725,
+        749,
+        ""
+      ]
+    ]
+  },
+  "FACP": {
+    "sha256": "d65a2d82f9d9fcce4296e1bfb32823fb9b7073d4aa51a54efd73bf516f323cba"
+  },
+  "GTDT": {
+    "checksum": 223,
+    "compiler": "51434f4d01000000",
+    "sha256": "8677377f86ef2b594d9cb8a0e38db04bfe8cd0dfb2f3ba5a65098ab935497655"
+  },
+  "PPTT": {
+    "checksum": 108,
+    "compiler": "51434f4d01000000",
+    "sha256": "a0d9a58260535be93c4c8c7027b1bd3eba7c94743fc299f1663acaaf1ca11379"
+  }
+}

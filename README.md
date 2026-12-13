@@ -1,76 +1,78 @@
-# garnet-woa
+# Xiaomi `garnet` (SM7435 / Netrani) — Non-Destructive Windows 11 / Tiny11 ARM64 (WoA)
 
-Windows 11 / Tiny11 on ARM64 (WoA) UEFI, full SM7435 ACPI suite, driver pack, and WinPE RAMdisk toolkit for **Xiaomi Redmi Note 13 Pro 5G / POCO X6 5G (`garnet`)** — Qualcomm **Snapdragon 7s Gen 2 (`SM7435` / `Netrani` / `parrot`)**, built on [Project-Silicium/Mu-Silicium](https://github.com/Project-Silicium/Mu-Silicium).
+Complete, **zero-internal-flash** Windows 11 / Tiny11 ARM64 port for **Xiaomi Redmi Note 13 Pro 5G / POCO X6 5G (`garnet`, Qualcomm Snapdragon 7s Gen 2 / `SM7435`)**.
 
-## What's Built
+> **100% Safe for Android & `userdata`:** UEFI is booted strictly in RAM via `fastboot boot` (nothing is flashed to `boot`, `recovery`, or `userdata`), internal UFS is intentionally omitted from the G89 DSDT so Windows cannot accidentally format Android, and Windows runs from a **WinPE RAMdisk** or an external **USB-C OTG Windows-To-Go drive**.
 
-### 1. SM7435 (`Netrani`) & `garnet` ACPI Table Suite (`acpi/`)
-Every MMIO register, interrupt GSIV, and GPIO pin is derived directly from `Resources/DTBs/garnet.dts`:
+## Highlights
+- **G89 Open-Source UEFI USB Host Mode** (integrated from [Scarpy19/garnet-woa](https://github.com/Scarpy19/garnet-woa)): replaces proprietary Qcom `XhciDxe` with patched Project Mu `XhciDxe` + `UsbConfigDxe`/`XhciPciEmulationDxe` host-mode edits, KEP touch AVDD/SPI/BT rail & clock bring-up, ADSP/WPSS PIL, and fixed `MemoryMapLib.c`.
+- **Dual Touchscreen Support (Both `garnet` Panel Variants):**
+  - **FocalTech FT3683G** (`ACPI\FTTS3683`) — [`drivers/ft3683touch/`](drivers/ft3683touch/) (`Ft3683Touch.sys`, hardware-proven 10-point SPI touch) + `Mu-garnet-g89-ft3683.img`
+  - **Goodix GT9916R (Berlin-D)** (`ACPI\GTX09916`) — [`drivers/gt9916rtouch/`](drivers/gt9916rtouch/) (`Gt9916rTouch.sys`, clean-room MIT KMDF 1.15 SPI touch calibrated to `1220x2712`, `SpiSerialBus` V1 compatible with `qcspi8380`) + `Mu-garnet-g89-gt9916r.img`
+- **Native ARM64 GPU Drivers for Adreno 710 (`GEN7_3_0` / `SM7435`):**
+  - **Route R2 — [`drivers/garnet-disp/`](drivers/garnet-disp/) (`GarnetDisp.sys`)**: Safe clean-room MIT WDDM KMDOD display-only driver preserving UEFI GOP `1220x2712` (`0xB8000000`) with rotation, dirty-rect blitting, BSOD `SystemDisplayWrite`, and read-only GPUCC/cmd-db telemetry Escape.
+  - **Route R4 — [`drivers/adreno710-kmd/`](drivers/adreno710-kmd/) (`Adreno710.sys`)**: Clean-room MIT Full WDDM KMD (`0x07010000`) featuring SMEM `cmd-db` (`0x80860000`) ARC/BCM vote decoder, `gmu_gen70000.bin` 4-block ITCM/DTCM loader, GPU-local RSCC (`0x03D50000`) & PDC (`0x0B270000`) init, 3-queue HFI v2.1.0 engine, and `a710_sqe.fw` CP ringbuffer loader. **Defaults to `EnableGmu3DBringup=0` (safe GOP mode)** and strictly excludes APPS RPMh TCS.
+- **Full Qualcomm Driver Kit Builder (`tools/qc-drivers/build.py`)**: Deterministically fetches, SHA-256 verifies, and binary-patches `qcpmic7280`, `qcipcc8280`, `qcglink7280`, `qcsubsys7280`, `qcpdsr`, `qcipcrouter7280`, `qcwlan7180`, `qcbt7180`, plus 10 stock WHQL Qualcomm packages (GPIO, SPMI, PMIC GPIO, GPI, SPI12, UART9, RPEN, PMIC GLINK, Battery, BT VSC).
+- **Automated Tiny11 ARM64 RAMdisk & USB-To-Go Builder**: Patches `BCD` (`TestSigning=1`, `NoIntegrityChecks=1`), injects all compiled open-source + patched Qualcomm drivers, public test-signing cert, and staged `X:\garnet\garnet_init.cmd` bring-up scripts into `boot.wim` and creates a bootable FAT32 EFI image (`out/garnet-tiny11-winpe.img`).
 
-* **`acpi/Silicon/Qualcomm/Netrani/`**
-  * `APIC.dsl` / `APIC.aml` — MADT v5: GICv3 Distributor (`0x17200000`) + 8× GICv3 Redistributors (`0x17260000..0x17340000`, stride `0x20000`), 4× Cortex-A55 + 4× Cortex-A78
-  * `GTDT.dsl` / `GTDT.aml` — ARMv8 Generic Timer + memory-mapped GT Block (`0x17420000`)
-  * `FACP.dsl` / `FACP.aml` — Hardware-Reduced ACPI v6, Low Power S0 Idle, PSCI 1.0 (SMC)
-  * `PPTT.dsl` / `PPTT.aml` — 8-core Processor Properties Topology Table (L1/L2/L3 hierarchy)
-  * `DBG2.dsl` / `DBG2.aml` — QUPv3_0 SE3 GENI Console UART (`0x0098C000`) + USB3 DWC3 (`0x0A600000`)
-* **`acpi/Platforms/Xiaomi/garnet/`**
-  * `DSDT_Safe.asl` / `DSDT_Safe.aml` — **Safe Boot Profile**: `CPU0..CPU7` + `UFS0` (`QCOM24A5`, `_CCA=1` with `IortDtDxe`) + `URS0`/`USB0`/`UFN0` (`PNP0CA1` / `QCOM0A8B` inbox Synopsys USB3 Dual-Role)
-  * `DSDT_Full.asl` / `DSDT_Full.aml` — **Full Hardware Bring-up Profile**: Safe profile **plus** TLMM GPIO (`GIO0`), QUPv3 GPI DMA (`QGP0`/`QGP1`), QUPv3 SPI3 (`SPI3` @ `0x00A8C000`), **Goodix GT9916R SPI Touchscreen (`TSC0` / `ACPI\GTX09916`, IRQ GPIO 98, 1220×2712)**, 5× active QUPv3 I2C buses, Console & BT UARTs (`UARD`/`UAR5` + `BTH0`), SPMI/PMIC/PMIC-GPIO/RTC (`PRTC`), Side Buttons (`BTNS` / `ACPI0011`), and Qualcomm IPC/SCM/ABD/GLink/TFTP/BAM core bus
-  * `AcpiTables.inf` — Project Mu / EDK2 ACPI table package
-
-### 2. Driver Compatibility Pack (`drivers/README.md` & `scripts/fetch_drivers.sh`)
-Automatically fetches and extracts **32 official Microsoft WHQL-signed Qualcomm ARM64 driver CABs** (`SC7280` + `SC8280` Reference Drivers) plus the **Goodix GT9916R SPI Touchscreen ARM64 driver** (`ACPI\GTX09916`, calibrated for `1220×2712`). See [drivers/README.md](drivers/README.md) for the complete hardware-to-driver matrix.
-
-### 3. Automated Build, BCD Patching & Tiny11 RAMdisk Scripts (`scripts/`)
-* `scripts/apply_and_build.sh [safe|full|both]` — Compiles all ACPI tables with `iasl`, enables ACPI in `Mu-Silicium`, and builds **both** `out/Mu-garnet-safe.img` and `out/Mu-garnet-full.img`
-* `scripts/fetch_drivers.sh` — Downloads & extracts all WHQL Qualcomm + Goodix GT9916R ARM64 drivers
-* `scripts/patch_bcd.py` — Checksum-verified in-place Windows BCD Registry Hive patcher (`TestSigning=1`, `NoIntegrityChecks=1`)
-* `scripts/build_tiny11_ramdisk.sh` — Patches BCD, injects all `garnet` drivers + staged `winpeshl.ini` / `garnet_init.cmd` / `1220x2712` touch reg / Win11 bypasses into `boot.wim`, and builds a ready-to-boot FAT32 EFI image (`out/garnet-tiny11-winpe.img`)
-* `scripts/deploy_tiny11_usb.sh` — Deploys full **Tiny11 ARM64 Windows-To-Go** onto a USB-C drive (0 writes to phone `userdata`)
-
----
-
-## Quick Start (100% Non-Destructive — Never Touches `userdata`)
-
-### 1. Build Both UEFI Images
-```bash
-./scripts/apply_and_build.sh both
+## Repository Layout
+```text
+acpi/Platforms/Xiaomi/garnet/
+  DSDT_G89_FT3683.{dsl,aml}     # G89 USB Host + Wi-Fi/BT/Battery/MiniPEP + FT3683G + GPU0
+  DSDT_G89_GT9916R.{dsl,aml}    # G89 USB Host + Wi-Fi/BT/Battery/MiniPEP + GT9916R + GPU0
+  DSDT_Safe.{asl,aml}           # Minimal fallback DSDT
+drivers/
+  minipep/                      # MiniPEP KMDF driver (ACPI\GRNT0001)
+  ft3683touch/                  # FocalTech FT3683G SPI touch KMDF driver (ACPI\FTTS3683)
+  gt9916rtouch/                 # Goodix GT9916R Berlin-D SPI touch KMDF driver (ACPI\GTX09916)
+  garnet-disp/                  # Route R2 safe WDDM KMDOD display driver (ACPI\QCOM0710)
+  adreno710-kmd/                # Route R4 experimental Adreno 710 Full WDDM KMD (ACPI\QCOM0710)
+  garnet-{gpuccprobe,cmddbprobe,amssstats}/  # Read-only hardware diagnostic probes
+  build_all.sh                  # Cross-compile all 8 ARM64 .sys drivers on Linux
+uefi/                           # G89 Mu-Silicium / Mu_Basecore / Binaries patches & USB host patcher
+tools/
+  kmdf_toolchain/               # Linux WDK/SDK ARM64 setup & Authenticode test-signing helper
+  qc-drivers/                   # Deterministic Qualcomm garnet driver kit builder & recipes
+  pc/                           # ARM64 PE binary patchers (qcpmic, qcipcc, qcglink, qcwlan)
+scripts/
+  apply_and_build.sh            # Build Mu-garnet-g89-{ft3683,gt9916r}.img & Mu-garnet-safe.img
+  build_tiny11_ramdisk.sh       # Patch Tiny11 ARM64 boot.wim & create garnet-tiny11-winpe.img
+  deploy_tiny11_usb.sh          # Deploy full Tiny11 ARM64 Windows-To-Go onto an external USB drive
+  patch_bcd.py                  # Offline BCD hive patcher (TestSigning + NoIntegrityChecks)
 ```
-Produces:
-* `out/Mu-garnet-safe.img` — Start here first (inbox UFS + USB3 + SimpleFB 1220×2712)
-* `out/Mu-garnet-full.img` — Full ACPI (adds TLMM GPIO, SPI3, Goodix GT9916R Touch, I2C, UART, SPMI/PMIC, Side Buttons, IPC)
 
-### 2. Fetch Drivers & Build Tiny11 WinPE RAMdisk Image
-```bash
-./scripts/fetch_drivers.sh
+## Build Everything From Scratch on Linux
+```sh
+# 1. Set up Linux ARM64 WDK/SDK cross-toolchain & compile all 8 open-source drivers
+./tools/kmdf_toolchain/setup.sh
+./drivers/build_all.sh
+
+# 2. Fetch & patch the Qualcomm garnet driver kit (16 ready packages + Wi-Fi/BT recipes)
+python3 tools/qc-drivers/build.py --out-dir ../garnet-drivers/scarpy-kit
+
+# 3. Build G89 UEFI RAM-boot images (requires Project-Silicium/Mu-Silicium checkout)
+./scripts/apply_and_build.sh ../Mu-Silicium all
+
+# 4. Build patched Tiny11 ARM64 WinPE RAMdisk image (zero internal flash!)
 ./scripts/build_tiny11_ramdisk.sh "/path/to/tiny11a64 r1.iso"
 ```
-Produces `out/garnet-tiny11-winpe.img` (ready to write to any FAT32 USB-C OTG drive: `sudo dd if=out/garnet-tiny11-winpe.img of=/dev/sdX1 bs=4M status=progress`, or copy the extracted `efi/`, `boot/`, `sources/` folders to a FAT32 drive).
 
-### 3. Safe `fastboot boot` Test
-```bash
-# Step 1: Verify UEFI + Safe ACPI boots cleanly (RAM-only, zero flash writes)
-fastboot boot out/Mu-garnet-safe.img
+## Booting on Xiaomi `garnet` (Non-Destructive)
+1. Flash `out/garnet-tiny11-winpe.img` to a USB drive (or deploy full Tiny11 Windows-To-Go via `sudo ./scripts/deploy_tiny11_usb.sh /dev/sdX "/path/to/tiny11a64 r1.iso"`).
+2. Reboot phone into Fastboot (`Vol-` + Power) and boot UEFI into **RAM only**:
+   ```sh
+   # If your unit has a FocalTech FT3683G panel (Tianma / Visionox):
+   fastboot boot out/Mu-garnet-g89-ft3683.img
 
-# Step 2: Test Full ACPI (Touchscreen, GPIO, SPI, I2C, PMIC, Buttons)
-fastboot boot out/Mu-garnet-full.img
-```
-> Hold **Power** for ~10 seconds at any time to reboot straight back into Android.
+   # If your unit has a Goodix GT9916R panel (CSOT):
+   fastboot boot out/Mu-garnet-g89-gt9916r.img
+   ```
+3. Immediately connect your USB-C OTG drive/hub -> UEFI boots `efi/boot/bootaa64.efi` -> Tiny11 ARM64 WinPE loads into RAM and runs `X:\garnet\garnet_init.cmd`.
+4. To return to Android at any time, simply reboot the phone — Android and `userdata` are untouched.
 
-### 4. Full Tiny11 ARM64 on USB-C (Zero Internal Repartitioning)
-```bash
-sudo ./scripts/deploy_tiny11_usb.sh /dev/sdX "/path/to/tiny11a64 r1.iso"
-```
+## Verification Status
+- **Verified on Linux build host:** All 8 open-source ARM64 `.sys` drivers compile cleanly with `clang-cl` + `lld-link` (`IMAGE_FILE_MACHINE_ARM64`, `IMAGE_SUBSYSTEM_NATIVE`, Authenticode SHA-256 verified via `sbverify`); all ACPI tables compile with 0 errors (`iasl 20260930`); both G89 UEFI images pass Project Mu PostBuild validation (`0051 Images Verified`); `boot.wim` passes `wimlib-imagex verify`; `garnet-tiny11-winpe.img` verified via `mdir`.
+- **Hardware-proven upstream (`Scarpy19/garnet-woa`):** G89 UEFI USB Host, `minipep.sys`, `Ft3683Touch.sys`, patched Qualcomm PMIC/Battery/BT/Wi-Fi/SPI/GPIO stack.
+- **Requires live on-device testing:** `Gt9916rTouch.sys` (CSOT units), `GarnetDisp.sys` (Route R2 KMDOD), and `Adreno710.sys` (Route R4 experimental GMU/SQE bring-up — safely gated behind `EnableGmu3DBringup=0` by default).
 
----
-
-## Status
-
-- [x] Baseline `Mu-Silicium` UEFI build for `garnet` (`SM7435` / `Netrani`)
-- [x] Full 7-table SM7435 ACPI suite (`APIC`, `GTDT`, `FACP`, `PPTT`, `DBG2`, `SSDT`, `DSDT_Safe` + `DSDT_Full`)
-- [x] Dual UEFI boot images (`Mu-garnet-safe.img` + `Mu-garnet-full.img`, post-build validated)
-- [x] 32 Microsoft WHQL-signed Qualcomm ARM64 CABs + Goodix GT9916R SPI touch driver (`1220×2712`)
-- [x] Patched BCD (`TestSigning=1`, `NoIntegrityChecks=1`) + injected WinPE RAMdisk (`garnet-tiny11-winpe.img`, SHA-1 verified)
-- [x] Full Tiny11 ARM64 USB-To-Go deploy script (`deploy_tiny11_usb.sh`)
-- [ ] On-device hardware boot verification & live `X:\garnet\boot.log` driver tuning
-- [ ] Adreno 710 (Gen 7.3.0) WDDM GPU acceleration (currently uses Microsoft Basic Display over UEFI SimpleFB GOP)
+See [`NOTICE.md`](NOTICE.md) for full third-party attribution and licensing details.

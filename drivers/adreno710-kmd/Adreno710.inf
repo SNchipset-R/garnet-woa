@@ -1,0 +1,57 @@
+; Adreno710.inf - Clean-Room MIT WDDM Full KMD for Qualcomm Adreno 710 (SM7435 / garnet)
+; SPDX-License-Identifier: MIT
+[Version]
+Signature   = "$WINDOWS NT$"
+Class       = Display
+ClassGuid   = {4d36e968-e325-11ce-bfc1-08002be10318}
+Provider    = %ProviderName%
+DriverVer   = 12/13/2026,1.0.0.0
+CatalogFile = Adreno710.cat
+PnpLockdown = 1
+
+[DestinationDirs]
+DefaultDestDir = 13
+
+[SourceDisksNames]
+1 = %DiskName%,,,""
+
+[SourceDisksFiles]
+Adreno710.sys = 1
+
+[Manufacturer]
+%MfgName% = Adreno710,NTARM64
+
+[Adreno710.NTARM64]
+%DeviceDesc% = Adreno710_Inst, ACPI\QCOM0710
+%DeviceDesc% = Adreno710_Inst, ACPI\GRNT0710
+
+[Adreno710_Inst]
+FeatureScore = D1
+CopyFiles    = Adreno710_CopyFiles
+
+[Adreno710_CopyFiles]
+Adreno710.sys
+
+[Adreno710_Inst.Services]
+AddService = Adreno710, 0x00000002, Adreno710_Service_Inst
+
+[Adreno710_Service_Inst]
+DisplayName   = %ServiceDesc%
+ServiceType   = 1
+StartType     = 3
+ErrorControl  = 0
+ServiceBinary = %13%\Adreno710.sys
+AddReg        = Adreno710_Params_AddReg
+
+[Adreno710_Params_AddReg]
+; Default = 0 (safe GOP scanout + read-only cmd-db/GPUCC telemetry).
+; Set to 1 ONLY after placing gmu_gen70000.bin & a710_sqe.fw in
+; C:\Windows\System32\drivers\adreno710\ and confirming CX GDSC is ON.
+HKR, "Parameters", "EnableGmu3DBringup", 0x00010001, 0
+
+[Strings]
+ProviderName = "garnet-woa"
+MfgName      = "Qualcomm Adreno 710 Open KMD (garnet)"
+DiskName     = "Adreno 710 WDDM KMD Installation Disk"
+DeviceDesc   = "Qualcomm Adreno 710 GPU (garnet Open WDDM KMD)"
+ServiceDesc  = "Qualcomm Adreno 710 Open WDDM KMD"
