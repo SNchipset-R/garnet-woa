@@ -62,7 +62,7 @@ for rel in ("Platforms/Xiaomi/garnetPkg/Include/DXE.inc",
         )):
             continue
         out.append(line)
-        if "FatPkg/EnhancedFatDxe/Fat.inf" in line:
+        if "FatPkg/EnhancedFatDxe/Fat.inf" in line and "DXE.inc" in rel:
             out.append("  INF MdeModulePkg/Universal/Disk/RamDiskDxe/RamDiskDxe.inf")
     p.write_text("\n".join(out) + "\n")
 
