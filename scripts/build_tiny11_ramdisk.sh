@@ -187,11 +187,12 @@ drvload "X:\garnet\drivers\touch\gt9916rtouch\Gt9916rTouch.inf" >> %LOG% 2>&1
 echo [4/5] Loading Safe Native WDDM Display Driver (GarnetDisp R2 KMDOD)...
 drvload "X:\garnet\drivers\gpu-r2\garnet-disp\GarnetDisp.inf" >> %LOG% 2>&1
 
-echo [5/5] Active Hardware Summary:
-pnputil /enum-devices /connected | findstr /I "USB XHCI FocalTech Goodix Touch Adreno Display Battery GPIO SPI UART PMIC MiniPEP"
+echo [5/5] Checking for any problem devices:
+pnputil /enum-devices /problem
 echo.
 echo Available commands:
-echo   setup.exe                               - Launch Tiny11 ARM64 Setup
+echo   notepad                                 - Quick GUI test (touch + display)
+echo   X:\setup.exe                            - Launch Tiny11 ARM64 Setup (if present)
 echo   X:\garnet\load_adreno710_r4.cmd         - Switch GPU0 to experimental Adreno710.sys (R4)
 echo   X:\garnet\inject_to_windows.cmd D:\     - Inject all garnet drivers + cert into offline Windows
 echo   type X:\garnet\boot.log                 - Inspect full driver bring-up log

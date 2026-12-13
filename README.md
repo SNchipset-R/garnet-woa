@@ -18,11 +18,8 @@ Download ready-to-test images and compiled ARM64 driver packages from [**GitHub 
 
 | Release Asset | Description |
 |---|---|
-| **`Mu-garnet-usbpush-ft3683.img`** | **PC-to-RAM USB Push UEFI** (NO OTG drive needed! Streams Tiny11 from PC cable into RAM + **FocalTech FT3683G** + **`GPU0`**) |
-| **`Mu-garnet-usbpush-gt9916r.img`** | **PC-to-RAM USB Push UEFI** (NO OTG drive needed! Streams Tiny11 from PC cable into RAM + **Goodix GT9916R** + **`GPU0`**) |
-| **`usb_push_ramdisk.py`** | Zero-dependency PC uploader script for `Mu-garnet-usbpush-*.img` |
-| **`Mu-garnet-g89-ft3683.img`** | USB-Host RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **FocalTech FT3683G** touch + **`GPU0`**) |
-| **`Mu-garnet-g89-gt9916r.img`** | USB-Host RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **Goodix GT9916R** touch + **`GPU0`**) |
+| **`Mu-garnet-g89-ft3683.img`** | RAM-boot UEFI image (G89 USB-C OTG Host + KEP/PIL/BT + **FocalTech FT3683G** touch + **`GPU0`**) |
+| **`Mu-garnet-g89-gt9916r.img`** | RAM-boot UEFI image (G89 USB-C OTG Host + KEP/PIL/BT + **Goodix GT9916R** touch + **`GPU0`**) |
 | **`Mu-garnet-safe.img`** | Minimal fallback RAM-boot UEFI image |
 | **`garnet-tiny11-winpe.img`** | Bootable FAT32 **Tiny11 ARM64 WinPE RAMdisk** test image (BCD patched, all 8 open-source drivers + 16 Qualcomm packages + `garnet-test.cer` + `X:\garnet\garnet_init.cmd` pre-injected) |
 | **`garnet-open-drivers-arm64.zip`** | Standalone bundle of all 8 compiled & Authenticode test-signed MIT open-source ARM64 `.sys` drivers + `.inf` + `garnet-test.cer` |
@@ -48,7 +45,7 @@ This build combines **hardware-proven** components from [`Scarpy19/garnet-woa`](
 | **Goodix GT9916R Touch (`Gt9916rTouch.sys`)** | 🧪 **TEST (Untested on device)** | Clean-room MIT Berlin-D SPI KMDF driver for CSOT panels (`SpiSerialBus` V1, `1220×2712`, safe inert fallback); compiled & verified on Linux |
 | **GarnetDisp GPU Driver (`GarnetDisp.sys`, R2)** | 🧪 **TEST (Untested on device)** | Clean-room MIT WDDM KMDOD display-only driver on `GPU0` (`ACPI\QCOM0710`) with GOP preservation, rotation, dirty-rect blitting, BSOD write, read-only GPUCC/cmd-db Escape |
 | **Adreno710 GPU Driver (`Adreno710.sys`, R4)** | 🧪 **EXPERIMENTAL (Untested)** | Clean-room MIT Full WDDM KMD with SMEM `cmd-db` ARC/BCM decoder, `gmu_gen70000.bin` 4-block loader, GPU-local RSCC/PDC, HFI v2.1.0, `a710_sqe.fw` CP ringbuffer. **Defaults to safe GOP mode (`EnableGmu3DBringup=0`)**; strictly zero APPS RPMh access |
-| **Tiny11 ARM64 WinPE RAMdisk Bundle** | 🧪 **TEST (Untested on device)** | Built from Tiny11 ARM64 (`boot.wim` verified via `wimlib-imagex verify`) with patched BCD and staged `X:\garnet\garnet_init.cmd` |
+| **Tiny11 ARM64 WinPE RAMdisk Bundle** | ✅ **Boots on `garnet` (USB-C OTG)** | Verified booting into WinPE `X:\garnet\garnet_init.cmd` via G89 USB-C OTG (`boot.wim` verified via `wimlib-imagex verify`) |
 | **Hardware 3D Acceleration (DX11/DX12/Vulkan)** | ❌ Not working yet | No Windows ARM64 Adreno 710 User-Mode Driver (UMD) yet; desktop/apps use WARP CPU rendering |
 | **Audio / Speakers / Mic** | ❌ Not working yet | Not wired in ACPI / no ADSP audio driver stack yet |
 | **Cellular / Modem / Camera / Fingerprint** | ❌ Not working yet | Not implemented |
@@ -56,24 +53,12 @@ This build combines **hardware-proven** components from [`Scarpy19/garnet-woa`](
 
 ---
 
-## Quick Start (RAM-Only Test Boot)
+## Quick Start (USB-C OTG RAM-Only Boot — Zero Internal Flash)
 
-### Method A — Push Tiny11 Straight From Your PC (NO USB-C OTG Drive Needed!)
-Keep your phone plugged into your PC over the normal USB cable:
+### Option 1 — Quick WinPE RAMdisk Test (Any 2 GB+ USB Drive)
 ```bash
-# 1. Boot phone into Fastboot (Vol- + Power) and RAM-boot the USB-Push UEFI:
-fastboot boot Mu-garnet-usbpush-ft3683.img     # FocalTech FT3683G panel
-# OR
-fastboot boot Mu-garnet-usbpush-gt9916r.img    # Goodix GT9916R (CSOT) panel
-
-# 2. Keep the PC cable plugged in! Wait ~3s for the USB Push screen, then push Tiny11 into RAM:
-sudo python3 scripts/usb_push_ramdisk.py garnet-tiny11-winpe.img
-```
-
-### Method B — Boot From a USB-C OTG Flash Drive
-```bash
-# 1. Flash garnet-tiny11-winpe.img to a USB drive (Linux example — check lsblk first!)
-sudo dd if=garnet-tiny11-winpe.img of=/dev/sdX bs=4M status=progress conv=fsync
+# 1. Flash garnet-tiny11-winpe.img to your USB drive (check lsblk first!)
+sudo dd if=garnet-tiny11-winpe.img of=/dev/sdX bs=4M status=progress conv=fsync && sync
 
 # 2. Boot phone into Fastboot (Vol- + Power) and RAM-boot UEFI (NEVER use fastboot flash!)
 fastboot boot Mu-garnet-g89-ft3683.img     # FocalTech FT3683G panel
@@ -81,6 +66,11 @@ fastboot boot Mu-garnet-g89-ft3683.img     # FocalTech FT3683G panel
 fastboot boot Mu-garnet-g89-gt9916r.img    # Goodix GT9916R (CSOT) panel
 
 # 3. Unplug PC cable immediately and plug in your USB-C OTG flash drive / hub.
+```
+
+### Option 2 — Full Tiny11 ARM64 Windows 11 Desktop on a 32 GB+ USB Drive
+```bash
+sudo ./scripts/deploy_tiny11_usb.sh /dev/sdX "/path/to/tiny11a64 r1.iso"
 ```
 
 See **[FLASHING_GUIDE.md](FLASHING_GUIDE.md)** for full instructions, Windows Rufus/Etcher steps, full USB Windows-To-Go deployment, and troubleshooting.
