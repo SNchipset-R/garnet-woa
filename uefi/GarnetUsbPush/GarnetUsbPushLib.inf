@@ -1,0 +1,39 @@
+## @file
+#  GarnetUsbPushLib - PC-to-RAM USB Device-Mode RamDisk Receiver
+#
+#  SPDX-License-Identifier: MIT
+##
+
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = GarnetUsbPushLib
+  FILE_GUID                      = 6F3D7B20-9A14-4C8E-8E42-77435A710001
+  MODULE_TYPE                    = DXE_DRIVER
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = GarnetUsbPushLib|DXE_DRIVER UEFI_APPLICATION
+
+[Sources]
+  GarnetUsbPushLib.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  QcomPkg/QcomPkg.dec
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  DevicePathLib
+  MemoryAllocationLib
+  PrintLib
+  UefiBootServicesTableLib
+  UefiLib
+
+[Protocols]
+  gEfiUsbfnIoProtocolGuid
+  gEfiRamDiskProtocolGuid
+  gEfiSimpleFileSystemProtocolGuid
+
+[Guids]
+  gEfiVirtualDiskGuid

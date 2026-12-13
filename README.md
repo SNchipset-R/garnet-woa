@@ -18,8 +18,11 @@ Download ready-to-test images and compiled ARM64 driver packages from [**GitHub 
 
 | Release Asset | Description |
 |---|---|
-| **`Mu-garnet-g89-ft3683.img`** | RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **FocalTech FT3683G** touch + **`GPU0`**) |
-| **`Mu-garnet-g89-gt9916r.img`** | RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **Goodix GT9916R** touch + **`GPU0`**) |
+| **`Mu-garnet-usbpush-ft3683.img`** | **PC-to-RAM USB Push UEFI** (NO OTG drive needed! Streams Tiny11 from PC cable into RAM + **FocalTech FT3683G** + **`GPU0`**) |
+| **`Mu-garnet-usbpush-gt9916r.img`** | **PC-to-RAM USB Push UEFI** (NO OTG drive needed! Streams Tiny11 from PC cable into RAM + **Goodix GT9916R** + **`GPU0`**) |
+| **`usb_push_ramdisk.py`** | Zero-dependency PC uploader script for `Mu-garnet-usbpush-*.img` |
+| **`Mu-garnet-g89-ft3683.img`** | USB-Host RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **FocalTech FT3683G** touch + **`GPU0`**) |
+| **`Mu-garnet-g89-gt9916r.img`** | USB-Host RAM-boot UEFI image (G89 USB Host + KEP/PIL/BT + **Goodix GT9916R** touch + **`GPU0`**) |
 | **`Mu-garnet-safe.img`** | Minimal fallback RAM-boot UEFI image |
 | **`garnet-tiny11-winpe.img`** | Bootable FAT32 **Tiny11 ARM64 WinPE RAMdisk** test image (BCD patched, all 8 open-source drivers + 16 Qualcomm packages + `garnet-test.cer` + `X:\garnet\garnet_init.cmd` pre-injected) |
 | **`garnet-open-drivers-arm64.zip`** | Standalone bundle of all 8 compiled & Authenticode test-signed MIT open-source ARM64 `.sys` drivers + `.inf` + `garnet-test.cer` |
@@ -55,6 +58,19 @@ This build combines **hardware-proven** components from [`Scarpy19/garnet-woa`](
 
 ## Quick Start (RAM-Only Test Boot)
 
+### Method A — Push Tiny11 Straight From Your PC (NO USB-C OTG Drive Needed!)
+Keep your phone plugged into your PC over the normal USB cable:
+```bash
+# 1. Boot phone into Fastboot (Vol- + Power) and RAM-boot the USB-Push UEFI:
+fastboot boot Mu-garnet-usbpush-ft3683.img     # FocalTech FT3683G panel
+# OR
+fastboot boot Mu-garnet-usbpush-gt9916r.img    # Goodix GT9916R (CSOT) panel
+
+# 2. Keep the PC cable plugged in! Wait ~3s for the USB Push screen, then push Tiny11 into RAM:
+sudo python3 scripts/usb_push_ramdisk.py garnet-tiny11-winpe.img
+```
+
+### Method B — Boot From a USB-C OTG Flash Drive
 ```bash
 # 1. Flash garnet-tiny11-winpe.img to a USB drive (Linux example — check lsblk first!)
 sudo dd if=garnet-tiny11-winpe.img of=/dev/sdX bs=4M status=progress conv=fsync

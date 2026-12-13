@@ -38,7 +38,31 @@ adb shell "cat /proc/bus/input/devices | grep -iE 'Name=|focal|ft3683|goodix|gt9
 
 ---
 
-## Step 2 — Flash `garnet-tiny11-winpe.img` to Your USB Drive
+## Method 1 (Easiest — NO USB-C OTG Drive Needed!): Push Tiny11 Straight From Your PC
+
+Inspired by HakiOS's PC-tethered RAM push, `Mu-garnet-usbpush-*.img` keeps USB in **Device Mode** (`UsbfnDwc3Dxe`), receives `garnet-tiny11-winpe.img` straight into phone RAM over your normal PC USB cable, mounts it with `RamDiskDxe`, and launches `\efi\boot\bootaa64.efi` directly!
+
+1. Put your phone into **Fastboot mode** (`Volume Down + Power`) and connect it to your PC.
+2. RAM-boot the USB-Push UEFI image (matching your touch panel):
+   ```bash
+   # FocalTech FT3683G panel:
+   fastboot boot Mu-garnet-usbpush-ft3683.img
+
+   # OR Goodix GT9916R panel:
+   fastboot boot Mu-garnet-usbpush-gt9916r.img
+   ```
+3. **Keep the PC USB cable plugged in!** Your phone will display:
+   `Xiaomi garnet (SM7435) - PC-to-RAM USB Push Loader` (`VID 18D1 : PID D00D`).
+4. On your PC, stream `garnet-tiny11-winpe.img` straight into RAM (no third-party Python packages needed on Linux):
+   ```bash
+   sudo python3 scripts/usb_push_ramdisk.py garnet-tiny11-winpe.img
+   ```
+   *(On Windows/macOS, install `pip install pyusb` and run `python usb_push_ramdisk.py garnet-tiny11-winpe.img`.)*
+5. Wait ~20–40 seconds for the 708 MB transfer to reach 100% — your phone automatically mounts the virtual FAT32 RAM disk and boots straight into Tiny11 ARM64 WinPE!
+
+---
+
+## Method 2 — Flash `garnet-tiny11-winpe.img` to a USB-C OTG Drive
 
 > [!WARNING]
 > Double-check your USB drive letter/device before flashing — **all existing data on the USB drive will be erased**.
