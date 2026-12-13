@@ -3,12 +3,12 @@
 Non-destructive **Windows 11 / Tiny11 ARM64** port, UEFI RAM-boot images, dual touchscreen drivers, and native Adreno 710 WDDM GPU drivers for **Xiaomi Redmi Note 13 Pro 5G / POCO X6 5G (`garnet`, Qualcomm Snapdragon 7s Gen 2 / `SM7435`)**.
 
 > [!WARNING]
-> **EXPERIMENTAL TEST RELEASE — READ BEFORE USE**
+> **EXPERIMENTAL TEST RELEASE & DISCLAIMER OF NON-RESPONSIBILITY — READ BEFORE USE**
 > - This repository and its release packages are **early TEST builds**, not a daily-driver OS.
 > - **ALWAYS use `fastboot boot` (RAM-only). NEVER run `fastboot flash`** with any UEFI `.img` file!
 > - **Internal Android storage (`userdata`) protection:** Internal UFS (`UFS0`) is deliberately omitted from the G89 DSDT tables so Windows cannot accidentally wipe or corrupt Android. Windows runs strictly from a **WinPE RAMdisk** or an external **USB-C OTG Windows-To-Go drive**.
 > - Test-signing (`TestSigning=ON`, `NoIntegrityChecks=ON`) is required for custom and patched ARM64 kernel drivers.
-> - **Back up your data first.** You test this entirely at your own risk.
+> - **NON-RESPONSIBILITY / NO WARRANTY:** This software, firmware, and documentation are provided **"AS IS"**, without warranty of any kind, express or implied. **The authors, maintainers, and contributors take ZERO responsibility and shall NOT be held liable for any damage** — including but not limited to bricked devices, bootloops, lost data, corrupted partitions, dead USB drives, voided warranties, overheating, or any direct/indirect damages resulting from using or misusing these files. **Back up all important data first — you proceed solely at your own risk.**
 
 ---
 

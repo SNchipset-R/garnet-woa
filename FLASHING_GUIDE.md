@@ -1,11 +1,11 @@
 # Xiaomi `garnet` (SM7435) — Safe Non-Destructive Flashing & Booting Guide
 
 > [!CAUTION]
-> **READ THIS BEFORE DOING ANYTHING:**
+> **DISCLAIMER OF NON-RESPONSIBILITY — READ THIS BEFORE DOING ANYTHING:**
 > 1. **THIS IS AN EXPERIMENTAL TEST BUILD.** It is intended for testing, debugging, and development — **not daily use**.
 > 2. **NEVER run `fastboot flash boot ...` with these UEFI images!** Always use **`fastboot boot ...`** (RAM-only boot). Flashing a UEFI image to your `boot` partition will prevent Android from booting until you restore stock `boot.img`.
 > 3. **NEVER format or partition your phone's internal UFS storage (`userdata`)** unless you explicitly intend to wipe Android. The G89 UEFI images deliberately omit `UFS0` from ACPI DSDT to protect Android, and this guide runs Windows strictly from an **external USB-C drive / WinPE RAMdisk**.
-> 4. **Backup your important data** before experimenting. You proceed at your own risk.
+> 4. **NON-RESPONSIBILITY:** Everything in this repository and release is provided **"AS IS"** with no warranty whatsoever. **Neither the repository owner nor any upstream contributor is responsible for bricked devices, data loss, dead flash drives, voided warranties, hardware damage, or any other issue** caused by following (or failing to follow) this guide. **Back up your data first — you are solely responsible for your own device.**
 
 ---
 
